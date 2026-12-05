@@ -15,7 +15,7 @@ import type { Bookmark as BookmarkType, DocMeta, Highlight, ImportInput, Note, S
 import { ACCENTS, DEFAULT_SETTINGS, THEMES } from './types';
 import { deleteFile, formatDate, saveFile, uid, usePersistentState } from './lib/storage';
 import { SAMPLE_DOCS } from './lib/sampleDocs';
-import { charsPerPageFor, getExcerpt, paginateText } from './lib/text';
+import { charsPerPageFor, cleanHighlightArtifacts, getExcerpt, paginateText } from './lib/text';
 import { loadPdf } from './lib/pdf';
 import { Library } from './components/Library';
 import { NotesView } from './components/NotesView';
@@ -41,6 +41,14 @@ export default function App() {
   const [openPage, setOpenPage] = useState<number | undefined>(undefined);
   const [notesTarget, setNotesTarget] = useState<string | undefined>(undefined);
   const [toasts, setToasts] = useState<Toast[]>([]);
+
+  /* Repair notes saved before stray ==== highlight artifacts were prevented. */
+  useEffect(() => {
+    const repaired = notes.map((n) => ({ ...n, content: cleanHighlightArtifacts(n.content) }));
+    if (repaired.some((n, i) => n.content !== notes[i].content)) setNotes(repaired);
+    // Only needed once on startup.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const activeDoc = docs.find((d) => d.id === activeDocId) ?? null;
 

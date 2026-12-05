@@ -1,4 +1,6 @@
 import type { RefObject } from 'react';
+import { Eraser } from 'lucide-react';
+import { applyNoteHighlight, hasHighlights, removeHighlightMarkers } from '../lib/text';
 import type { HighlightColor } from '../types';
 
 interface Props {
@@ -19,12 +21,15 @@ export function NoteHighlighter({ textareaRef, value, onChange, onToast }: Props
       onToast?.('Select some text in the note first');
       return;
     }
-    const selected = value.slice(start, end);
-    const marker = color === 'yellow' ? `==${selected}==` : `==${color}|${selected}==`;
-    onChange(`${value.slice(0, start)}${marker}${value.slice(end)}`);
+    const result = applyNoteHighlight(value, start, end, color);
+    if (!result) {
+      onToast?.('Select some text in the note first');
+      return;
+    }
+    onChange(result.content);
     requestAnimationFrame(() => {
       el.focus();
-      el.setSelectionRange(start + marker.length, start + marker.length);
+      el.setSelectionRange(result.cursor, result.cursor);
     });
   };
 
@@ -40,6 +45,17 @@ export function NoteHighlighter({ textareaRef, value, onChange, onToast }: Props
           aria-label={`Highlight selection in ${color}`}
         />
       ))}
+      {hasHighlights(value) && (
+        <button
+          className="icon-btn tiny"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onChange(removeHighlightMarkers(value))}
+          title="Remove all highlights in this note"
+          aria-label="Remove all highlights in this note"
+        >
+          <Eraser size={13} />
+        </button>
+      )}
     </div>
   );
 }

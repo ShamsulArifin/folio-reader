@@ -59,7 +59,6 @@ function pointsToString(points: CanvasPoint[]): string {
 
 function shapeElement(obj: CanvasObject, key: string, opacity = 1) {
   const common = {
-    key,
     fill: 'none',
     stroke: obj.color,
     strokeWidth: obj.strokeWidth,
@@ -167,6 +166,7 @@ export function NoteCanvas({ objects, onChange }: Props) {
 
   const svgRef = useRef<SVGSVGElement>(null);
   const itemsRef = useRef(items);
+  const draftRef = useRef<CanvasObject | null>(null);
   const dragRef = useRef<DragState | null>(null);
   itemsRef.current = items;
 
@@ -190,23 +190,28 @@ export function NoteCanvas({ objects, onChange }: Props) {
 
   const makeObject = (type: Exclude<CanvasTool, 'select' | 'text'>, start: CanvasPoint, current: CanvasPoint): CanvasObject => {
     if (type === 'pen') {
-      const points = [start];
-      const obj: CanvasObject = {
-        id: uid(), type, x: 0, y: 0, w: 0, h: 0, rotation: 0, color, strokeWidth, points,
+      /* Points are stored relative to the object's x/y; the first point is
+         always (0, 0) at the place where the pointer went down. */
+      return {
+        id: uid(), type, x: start.x, y: start.y, w: 0, h: 0,
+        rotation: 0, color, strokeWidth, points: [{ x: 0, y: 0 }],
       };
-      return obj;
     }
+    const x = Math.min(start.x, current.x);
+    const y = Math.min(start.y, current.y);
     return {
       id: uid(),
       type,
-      x: Math.min(start.x, current.x),
-      y: Math.min(start.y, current.y),
+      x,
+      y,
       w: Math.abs(current.x - start.x),
       h: Math.abs(current.y - start.y),
       rotation: 0,
       color,
       strokeWidth,
-      points: type === 'line' || type === 'arrow' ? [start, current] : undefined,
+      points: type === 'line' || type === 'arrow'
+        ? [{ x: start.x - x, y: start.y - y }, { x: current.x - x, y: current.y - y }]
+        : undefined,
     };
   };
 
@@ -238,6 +243,7 @@ export function NoteCanvas({ objects, onChange }: Props) {
     }
 
     const obj = makeObject(tool, p, p);
+    draftRef.current = obj;
     setDraft(obj);
     dragRef.current = { mode: 'draw', start: p, snapshot: items, originals: new Map(), activeId: obj.id };
   };
@@ -247,33 +253,42 @@ export function NoteCanvas({ objects, onChange }: Props) {
     if (!drag) return;
     const p = toSvg(e);
     if (drag.mode === 'draw') {
-      setDraft((current) => {
-        if (!current) return current;
-        if (current.type === 'pen') {
-          const points = current.points ?? [];
-          const last = points[points.length - 1];
-          if (last && Math.hypot(p.x - last.x, p.y - last.y) < 3) return current;
-          const nextPoints = [...points, p];
-          const xs = nextPoints.map((q) => q.x);
-          const ys = nextPoints.map((q) => q.y);
-          const minX = Math.min(...xs);
-          const minY = Math.min(...ys);
-          return {
-            ...current,
-            points: nextPoints.map((q) => ({ x: q.x - minX, y: q.y - minY })),
-            x: minX, y: minY,
-            w: Math.max(...xs) - minX, h: Math.max(...ys) - minY,
-          };
-        }
-        return {
+      const current = draftRef.current;
+      if (!current) return;
+      let next: CanvasObject;
+      if (current.type === 'pen') {
+        /* p is absolute in viewBox space; stored points are local to x/y. */
+        const local = { x: p.x - current.x, y: p.y - current.y };
+        const points = current.points ?? [];
+        const last = points[points.length - 1];
+        if (last && Math.hypot(local.x - last.x, local.y - last.y) < 3) return;
+        const nextPoints = [...points, local];
+        const minX = Math.min(...nextPoints.map((q) => q.x));
+        const minY = Math.min(...nextPoints.map((q) => q.y));
+        next = {
           ...current,
-          x: Math.min(drag.start.x, p.x),
-          y: Math.min(drag.start.y, p.y),
+          points: nextPoints.map((q) => ({ x: q.x - minX, y: q.y - minY })),
+          x: current.x + minX,
+          y: current.y + minY,
+          w: Math.max(...nextPoints.map((q) => q.x)) - minX,
+          h: Math.max(...nextPoints.map((q) => q.y)) - minY,
+        };
+      } else {
+        const x = Math.min(drag.start.x, p.x);
+        const y = Math.min(drag.start.y, p.y);
+        next = {
+          ...current,
+          x,
+          y,
           w: Math.abs(p.x - drag.start.x),
           h: Math.abs(p.y - drag.start.y),
-          points: current.type === 'line' || current.type === 'arrow' ? [drag.start, p] : current.points,
+          points: current.type === 'line' || current.type === 'arrow'
+            ? [{ x: drag.start.x - x, y: drag.start.y - y }, { x: p.x - x, y: p.y - y }]
+            : current.points,
         };
-      });
+      }
+      draftRef.current = next;
+      setDraft(next);
       return;
     }
     if (drag.mode === 'marquee') {
@@ -286,10 +301,12 @@ export function NoteCanvas({ objects, onChange }: Props) {
     const dx = p.x - drag.start.x;
     const dy = p.y - drag.start.y;
     if (drag.mode === 'move') {
-      setItems(items.map((obj) => {
+      const next = itemsRef.current.map((obj) => {
         const original = drag.originals.get(obj.id);
         return original ? { ...obj, x: original.x + dx, y: original.y + dy } : obj;
-      }));
+      });
+      itemsRef.current = next;
+      setItems(next);
     } else if (drag.mode === 'rotate') {
       const original = drag.originals.get(drag.activeId!);
       if (!original) return;
@@ -297,25 +314,33 @@ export function NoteCanvas({ objects, onChange }: Props) {
       const cy = original.y + original.h / 2;
       let angle = (Math.atan2(p.y - cy, p.x - cx) * 180) / Math.PI + 90;
       if (e.shiftKey) angle = Math.round(angle / 15) * 15;
-      setItems(items.map((obj) => obj.id === original.id ? { ...obj, rotation: angle } : obj));
+      const next = itemsRef.current.map((obj) => obj.id === original.id ? { ...obj, rotation: angle } : obj);
+      itemsRef.current = next;
+      setItems(next);
     } else if (drag.mode === 'resize') {
       const handle = drag.handle!;
       const original = drag.originals.get(drag.activeId!);
       if (!original) return;
+      /* Convert the screen-space drag into the object's rotated local space. */
+      const rad = (-original.rotation * Math.PI) / 180;
+      const ldx = dx * Math.cos(rad) - dy * Math.sin(rad);
+      const ldy = dx * Math.sin(rad) + dy * Math.cos(rad);
       let { x, y, w, h } = original;
-      if (handle.includes('e')) w = Math.max(10, original.w + dx);
-      if (handle.includes('w')) { x = original.x + dx; w = Math.max(10, original.w - dx); }
-      if (handle.includes('s')) h = Math.max(10, original.h + dy);
-      if (handle.includes('n')) { y = original.y + dy; h = Math.max(10, original.h - dy); }
+      if (handle.includes('e')) w = Math.max(10, original.w + ldx);
+      if (handle.includes('w')) { x = original.x + ldx; w = Math.max(10, original.w - ldx); }
+      if (handle.includes('s')) h = Math.max(10, original.h + ldy);
+      if (handle.includes('n')) { y = original.y + ldy; h = Math.max(10, original.h - ldy); }
       const sx = w / Math.max(1, original.w);
       const sy = h / Math.max(1, original.h);
-      setItems(items.map((obj) => {
+      const next = itemsRef.current.map((obj) => {
         if (obj.id !== original.id) return obj;
         return {
           ...obj, x, y, w, h,
           points: obj.points?.map((q) => ({ x: q.x * sx, y: q.y * sy })),
         };
-      }));
+      });
+      itemsRef.current = next;
+      setItems(next);
     }
   };
 
@@ -324,13 +349,17 @@ export function NoteCanvas({ objects, onChange }: Props) {
     dragRef.current = null;
     if (!drag) return;
     if (drag.mode === 'draw') {
-      if (draft) {
-        const size = Math.max(draft.w, draft.h);
-        if (size > 4 || draft.points?.length) {
-          commit([...items, draft], drag.snapshot);
-          setSelected([draft.id]);
+      const finished = draftRef.current;
+      if (finished) {
+        const isStroke = finished.type === 'pen' || finished.type === 'line' || finished.type === 'arrow';
+        const size = Math.max(finished.w, finished.h);
+        /* A plain click (or a tap) must not leave an invisible zero-size object. */
+        if (isStroke ? (finished.points?.length ?? 0) > 1 : size > 4) {
+          commit([...itemsRef.current, finished], drag.snapshot);
+          setSelected([finished.id]);
         }
       }
+      draftRef.current = null;
       setDraft(null);
     } else if (drag.mode === 'marquee') {
       if (marquee) {
@@ -343,7 +372,9 @@ export function NoteCanvas({ objects, onChange }: Props) {
       }
       setMarquee(null);
     } else {
-      commit(items, drag.snapshot);
+      const current = itemsRef.current;
+      /* A click that didn't change anything shouldn't add an undo step. */
+      if (JSON.stringify(current) !== JSON.stringify(drag.snapshot)) commit(current, drag.snapshot);
     }
   };
 
@@ -403,6 +434,11 @@ export function NoteCanvas({ objects, onChange }: Props) {
   };
 
   const bounds = useMemo(() => boundsOf(items.filter((o) => selected.includes(o.id))), [items, selected]);
+  const selectionRotation = selected.length === 1
+    ? (items.find((o) => o.id === selected[0])?.rotation ?? 0)
+    : 0;
+  /* Keep the rotate grip inside the viewBox even for objects at the top edge. */
+  const rotateY = Math.max(16, (bounds?.y ?? 0) - 30);
   const handles: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
   const handlePos = (h: Handle): CanvasPoint => ({
     x: h.includes('w') ? 0 : h.includes('e') ? bounds!.w : bounds!.w / 2,
@@ -500,15 +536,20 @@ export function NoteCanvas({ objects, onChange }: Props) {
           />
         )}
         {bounds && (
-          <g className="canvas-selection">
+          <g
+            className="canvas-selection"
+            transform={selectionRotation
+              ? `rotate(${selectionRotation} ${bounds.x + bounds.w / 2} ${bounds.y + bounds.h / 2})`
+              : undefined}
+          >
             <rect x={bounds.x} y={bounds.y} width={bounds.w} height={bounds.h} />
             <line
               x1={bounds.x + bounds.w / 2} y1={bounds.y}
-              x2={bounds.x + bounds.w / 2} y2={bounds.y - 26}
+              x2={bounds.x + bounds.w / 2} y2={rotateY + 9}
             />
             <circle
               className="rotate-handle"
-              cx={bounds.x + bounds.w / 2} cy={bounds.y - 30} r={9}
+              cx={bounds.x + bounds.w / 2} cy={rotateY} r={9}
               onPointerDown={(e) => startTransform(e, 'rotate')}
             />
             {handles.map((h) => {

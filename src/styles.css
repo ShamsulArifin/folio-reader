@@ -445,7 +445,29 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 20px; }
   font-family: Georgia, serif; font-size: 16px; line-height: 1.8;
   padding: 0; min-height: 200px;
 }
+/* WYSIWYG note editor: a styled mirror sits behind a transparent textarea so
+   ==highlight== markers show as coloured text while you type. */
+.note-editor-surface { position: relative; flex: 1; min-height: 200px; }
+.note-highlight-mirror {
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+  white-space: pre-wrap; overflow-wrap: break-word;
+  font-family: var(--note-font-family, Georgia, serif);
+  font-size: var(--note-font-size, 16px);
+  line-height: var(--note-line-height, 1.8);
+  color: var(--text); padding: 0;
+}
+.note-editor-surface .note-content-input {
+  position: absolute; inset: 0; z-index: 1;
+  color: transparent; caret-color: var(--text); background: transparent;
+  overflow: auto;
+}
+.note-editor-surface .note-content-input::placeholder { color: var(--muted); }
+.note-editor-surface .note-content-input::selection { background: var(--hl-blue); }
+.inline-note-editor .note-editor-surface { min-height: 110px; margin-top: 8px; }
+.inline-note-surface .note-highlight-mirror,
+.inline-note-surface .note-content-input { font-size: 13px; line-height: 1.6; }
 .note-preview { flex: 1; overflow-y: auto; }
+.note-preview mark.note-mark { cursor: pointer; }
 .markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4 { font-family: Georgia, serif; font-weight: 500; margin: 1.1em 0 0.4em; }
 .markdown-body h1 { font-size: 26px; } .markdown-body h2 { font-size: 22px; } .markdown-body h3 { font-size: 18px; }
 .markdown-body p, .markdown-body li { font-family: Georgia, serif; font-size: 16px; line-height: 1.75; }
@@ -539,8 +561,8 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 20px; }
 .canvas-sep { width: 1px; height: 20px; background: var(--border); }
 .canvas-count { font-size: 10px; color: var(--muted); white-space: nowrap; }
 .canvas-marquee { fill: color-mix(in srgb, var(--accent) 8%, transparent); stroke: var(--accent); stroke-width: 1; stroke-dasharray: 4 3; }
-.canvas-selection > rect, .canvas-selection > line { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 3; pointer-events: none; }
-.resize-handle { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5; }
+.canvas-selection > rect:not(.resize-handle), .canvas-selection > line { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 3; pointer-events: none; }
+.resize-handle { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5; pointer-events: all; }
 .handle-n, .handle-s { cursor: ns-resize; }
 .handle-e, .handle-w { cursor: ew-resize; }
 .handle-nw, .handle-se { cursor: nwse-resize; }

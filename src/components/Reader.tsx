@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Dispatch, SetStateAction } from 'react';
+import type { Dispatch, MouseEvent as ReactMouseEvent, SetStateAction, TouchEvent as ReactTouchEvent } from 'react';
 import {
   ArrowLeft,
   Bookmark,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
+  Eraser,
   ChevronsRight,
   Highlighter,
   List,
@@ -32,6 +33,7 @@ import type {
   Settings,
   ToolId,
 } from '../types';
+import { renderHighlightedText } from '../lib/text';
 import { getSample } from '../lib/sampleDocs';
 import { getFile, uid } from '../lib/storage';
 import { charsPerPageFor, getHeadings, paginateText, renderInline, searchPages, type Heading } from '../lib/text';
@@ -145,6 +147,7 @@ export function Reader(props: Props) {
   const contentRef = useRef<HTMLDivElement>(null);
   const pageRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const inlineTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const inlineMirrorRef = useRef<HTMLDivElement>(null);
   const updateDocRef = useRef(onUpdateDoc);
   updateDocRef.current = onUpdateDoc;
 
@@ -325,7 +328,9 @@ export function Reader(props: Props) {
     onToast('Highlight added');
   };
 
-  const captureSelection = () => {
+  const captureSelection = (e?: ReactMouseEvent | ReactTouchEvent) => {
+    /* Tapping the floating palette must not dismiss the selection it acts on. */
+    if ((e?.target as HTMLElement)?.closest?.('.selection-palette')) return;
     if (tool === 'highlight' || tool === 'note') {
       setSelMenu(null);
       return;
@@ -376,6 +381,20 @@ export function Reader(props: Props) {
     window.getSelection()?.removeAllRanges();
     setSelMenu(null);
     onToast('Text highlighted');
+  };
+
+  const eraseSelectionHighlights = () => {
+    if (!selMenu) return;
+    setHighlights((prev) => prev.filter((h) => !(
+      h.docId === doc.id &&
+      h.page === selMenu.page &&
+      h.offsets &&
+      h.offsets.start < selMenu.end &&
+      h.offsets.end > selMenu.start
+    )));
+    window.getSelection()?.removeAllRanges();
+    setSelMenu(null);
+    onToast('Highlight removed');
   };
 
   const addNoteAt = (anchor: { x: number; y: number }) => {
@@ -783,6 +802,7 @@ export function Reader(props: Props) {
                 <button
                   key={c}
                   className={`dot dot-${c}`}
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => highlightSelection(c)}
                   title={`Highlight in ${c}`}
                   aria-label={`Highlight in ${c}`}
@@ -790,6 +810,16 @@ export function Reader(props: Props) {
               ))}
               <button
                 className="icon-btn tiny"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={eraseSelectionHighlights}
+                title="Remove highlight from this selection"
+                aria-label="Remove highlight from this selection"
+              >
+                <Eraser size={13} />
+              </button>
+              <button
+                className="icon-btn tiny"
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => { window.getSelection()?.removeAllRanges(); setSelMenu(null); }}
                 title="Dismiss"
               >
@@ -856,13 +886,24 @@ export function Reader(props: Props) {
                     </button>
                     <button className="icon-btn tiny" onClick={() => setEditingNoteId(null)} title="Done"><X size={14} /></button>
                   </div>
-                  <textarea
-                    ref={inlineTextareaRef}
-                    className={`note-font-${editNote.font ?? 'default'}`}
-                    value={editNote.content}
-                    onChange={(e) => updateNote(editNote.id, { content: e.target.value })}
-                    placeholder="Write a thought…"
-                  />
+                  <div className="note-editor-surface inline-note-surface">
+                    <div
+                      ref={inlineMirrorRef}
+                      aria-hidden="true"
+                      className={`note-highlight-mirror note-font-${editNote.font ?? 'default'}`}
+                      dangerouslySetInnerHTML={{ __html: renderHighlightedText(editNote.content) }}
+                    />
+                    <textarea
+                      ref={inlineTextareaRef}
+                      className={`note-content-input note-font-${editNote.font ?? 'default'}`}
+                      value={editNote.content}
+                      onChange={(e) => updateNote(editNote.id, { content: e.target.value })}
+                      onScroll={(e) => {
+                        if (inlineMirrorRef.current) inlineMirrorRef.current.scrollTop = e.currentTarget.scrollTop;
+                      }}
+                      placeholder="Write a thought…"
+                    />
+                  </div>
                   {editNote.page && <span className="inline-note-page">Page {editNote.page}</span>}
                 </div>
               )}
