@@ -109,6 +109,18 @@ export function ThemePanel({ settings, onChange, onClose }: Props) {
           ))}
         </div>
       </div>
+      <div className="theme-section motion-row">
+        <label className="field-label" htmlFor="reduce-motion-toggle">Reduce motion</label>
+        <button
+          id="reduce-motion-toggle"
+          role="switch"
+          aria-checked={settings.reduceMotion}
+          className={`switch ${settings.reduceMotion ? 'on' : ''}`}
+          onClick={() => onChange({ reduceMotion: !settings.reduceMotion })}
+        >
+          <span />
+        </button>
+      </div>
     </div>
   );
 }

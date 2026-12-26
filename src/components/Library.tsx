@@ -23,6 +23,7 @@ import { ThemePanel } from './ThemePanel';
 
 interface Props {
   docs: DocMeta[];
+  recentDocs?: DocMeta[];
   bookmarks: BookmarkType[];
   notes: Note[];
   settings: Settings;
@@ -39,6 +40,7 @@ type Sort = 'recent' | 'title' | 'added' | 'progress';
 
 export function Library({
   docs,
+  recentDocs = [],
   bookmarks,
   notes,
   settings,
@@ -126,6 +128,23 @@ export function Library({
           />
         </div>
       </header>
+
+      {recentDocs.length > 0 && (
+        <div className="mobile-recent">
+          <div className="nav-section-label recent-label">Continue reading</div>
+          <div className="mobile-recent-list">
+            {recentDocs.map((doc) => (
+              <button key={doc.id} onClick={() => onOpen(doc)}>
+                <span className="recent-spine" style={{ background: doc.accent }} />
+                <span className="recent-text">
+                  <strong>{doc.title}</strong>
+                  <small>{Math.round(doc.progress * 100)}% · {formatDate(doc.lastOpened)}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="library-toolbar">
         <div className="search-field">

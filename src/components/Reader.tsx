@@ -44,6 +44,7 @@ import { ThemePanel } from './ThemePanel';
 import { NoteFontPicker } from './NoteFontPicker';
 import { NoteHighlighter } from './NoteHighlighter';
 import { applyTextHighlights, clearTextHighlights, selectionOffsets } from '../lib/highlights';
+import { EInkLoading, EInkRefresh } from './EInkRefresh';
 
 interface Props {
   doc: DocMeta;
@@ -125,6 +126,11 @@ export function Reader(props: Props) {
 
   const [page, setPage] = useState(() => Math.max(1, initialPage || doc.currentPage || 1));
   const [zoom, setZoom] = useState(1);
+  const [autoFit, setAutoFit] = useState(true);
+  const [viewportWidth, setViewportWidth] = useState(0);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
   const [tool, setTool] = useState<ToolId>('pan');
   const [color, setColor] = useState<HighlightColor>('yellow');
   const [leftTab, setLeftTab] = useState<LeftTab | null>(null);
@@ -150,6 +156,26 @@ export function Reader(props: Props) {
   const inlineMirrorRef = useRef<HTMLDivElement>(null);
   const updateDocRef = useRef(onUpdateDoc);
   updateDocRef.current = onUpdateDoc;
+
+  /* Track reader width so pages fit small screens automatically. */
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    const measure = () => setViewportWidth(el.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => setPrefersReducedMotion(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const reducedMotion = settings.reduceMotion || prefersReducedMotion;
 
   const pageCount = doc.type === 'pdf'
     ? pdf?.numPages ?? doc.pageCount ?? 1
@@ -356,11 +382,13 @@ export function Reader(props: Props) {
     }
     const rect = range.getBoundingClientRect();
     const host = content.getBoundingClientRect();
+    const half = Math.min(120, Math.max(0, host.width / 2 - 8));
+    const rawX = rect.left - host.left + rect.width / 2;
     setSelMenu({
       ...info,
       page: Number(pageEl.dataset.highlightPage),
-      x: rect.left - host.left + rect.width / 2,
-      y: rect.top - host.top + content.scrollTop - 8,
+      x: Math.max(half, Math.min(host.width - half, rawX)),
+      y: Math.max(content.scrollTop + 48, rect.top - host.top + content.scrollTop - 8),
     });
   };
 
@@ -489,11 +517,25 @@ export function Reader(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, toggleBookmark, searchOpen, showPrefs, leftTab, rightOpen, tool, onClose]);
 
-  const zoomBy = (delta: number) => setZoom((z) => Math.max(0.5, Math.min(2.5, +(z + delta).toFixed(2))));
+  const fitZoom = () => {
+    const available = (contentRef.current?.clientWidth ?? 900) - (viewportWidth < 600 ? 24 : 64);
+    return Math.max(0.35, Math.min(2.5, +(available / settings.pageWidth).toFixed(2)));
+  };
+
+  useEffect(() => {
+    if (!autoFit || !viewportWidth) return;
+    setZoom(fitZoom());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoFit, viewportWidth, settings.pageWidth]);
+
+  const zoomBy = (delta: number) => {
+    setAutoFit(false);
+    setZoom((z) => Math.max(0.35, Math.min(2.5, +(z + delta).toFixed(2))));
+  };
 
   const fitWidth = () => {
-    const available = (contentRef.current?.clientWidth ?? 900) - 96;
-    setZoom(Math.max(0.5, Math.min(2.5, available / settings.pageWidth)));
+    setAutoFit(true);
+    setZoom(fitZoom());
   };
 
   const paperWidth = Math.round(settings.pageWidth * zoom);
@@ -645,6 +687,13 @@ export function Reader(props: Props) {
       </header>
 
       <div className="reader-body">
+        {(leftTab || rightOpen) && (
+          <button
+            className="reader-scrim"
+            aria-label="Close panel"
+            onClick={() => { setLeftTab(null); setRightOpen(false); }}
+          />
+        )}
         {leftTab && (
           <aside className="reader-side left">
             <div className="side-tabs">
@@ -734,11 +783,10 @@ export function Reader(props: Props) {
           onMouseUp={captureSelection}
           onTouchEnd={captureSelection}
         >
-          {loading && (
-            <div className="reader-loading">
-              <Loader2 size={26} className="spin" />
-              <p>Opening document…</p>
-            </div>
+          {loading && <EInkLoading label="Refreshing display…" reducedMotion={reducedMotion} />}
+
+          {!loading && !error && settings.viewMode === 'single' && (
+            <EInkRefresh token={`${doc.id}-${page}`} reducedMotion={reducedMotion} />
           )}
           {!loading && error && (
             <div className="reader-error">
@@ -762,7 +810,7 @@ export function Reader(props: Props) {
                     style={{ width: paperWidth, ['--reading-font-size' as string]: `${settings.fontSize}px`, ['--reading-line-height' as string]: settings.lineHeight }}
                   >
                     {doc.type === 'pdf' && pdf && (
-                      <PdfPage pdf={pdf} pageNumber={n} width={paperWidth - 2} />
+                      <PdfPage pdf={pdf} pageNumber={n} width={paperWidth - 2} reducedMotion={reducedMotion} />
                     )}
                     {doc.type === 'text' && textPages && (
                       <div className={`text-page font-${settings.font}`}>

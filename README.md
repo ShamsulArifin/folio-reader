@@ -1,4 +1,4 @@
-# Folio — E-Ink Reader
+# Leaf — E-Ink Reader
 
 A calm, paper-like reading and note-taking app built with Vite + React + TypeScript. It reads real PDFs and text documents, supports highlights, bookmarks and margin notes, and ships with five switchable E-Ink themes.
 
@@ -27,13 +27,15 @@ npm run preview
 - **Notes** — a dedicated Notes workspace with a Markdown-friendly editor and live preview, tags, pinning and links back to the page a note was created on. Select text in the editor and a floating palette appears — click a colour to highlight it (`==text==`, or `==green|text==` for other colours); the toolbar colour dots work the same way. Highlights are shown live in the editor itself (not only in Preview), and multi-line selections get one marker per line so they render correctly. To remove highlighting, use the eraser button in the floating selection palette (or the highlight toolbar) to clear highlights in the selected text / whole note, or click a highlighted passage in Preview to remove just that one. Document highlighting has the same eraser in its floating palette. Each note can use one of seven bundled typefaces — a clean book serif plus six handwriting styles (Caveat, Patrick Hand, Kalam, Indie Flower, Architects Daughter and Reenie Beanie). The chosen font applies in the editor, the preview and margin notes, and works offline.
 - **Note drawing canvas** — switch a note to **Draw** to sketch with a pen, draw lines/arrows, rectangles, ellipses, triangles, stars and text. Use **Select** to move objects, scale them with the eight handles, rotate with the handle above the selection, marquee-select several objects, nudge with the arrow keys, delete with `Delete`, and undo/redo with `Ctrl/Cmd+Z` / `Ctrl/Cmd+Shift+Z`. Drawings are saved with the note.
 - **Themes** — Paper, Sepia, Newsprint, Slate green and Night ink, plus typography and page-width controls.
+- **E-Ink refresh** — opening a document, turning a page and rendering a PDF page play a brief, stepped paper refresh with a dithered wipe, tuned to each theme (including Night ink). Enable **Reduce motion** in Reading preferences, or set your OS to reduce motion, to skip the effect.
+- **Responsive layout** — on tablets the sidebar becomes an icon rail and reader panels open as drawers; on phones a bottom navigation bar, stacked Notes list/editor, "Continue reading" strip on the Library page, and automatic page fit-width keep the app usable with one hand.
 - **Progress** — reading position, page count and progress are remembered for every document.
 
 Everything is stored locally: metadata, notes and settings in `localStorage`, imported files in IndexedDB. Nothing is uploaded.
 
 ## Google Drive setup
 
-Folio can import files from a folder in your Google Drive using the official Google Picker. It reads files only — nothing is written back to Drive. Setup is a one-time process:
+Leaf can import files from a folder in your Google Drive using the official Google Picker. It reads files only — nothing is written back to Drive. Setup is a one-time process:
 
 1. Open the [Google Cloud Console](https://console.cloud.google.com/) and create a project (or pick an existing one).
 2. Enable **Google Drive API** and **Google Picker API** for that project (*APIs & Services → Library*).

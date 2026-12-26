@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import * as pdfjs from 'pdfjs-dist';
 import type { PdfDocument } from '../lib/pdf';
+import { EInkLoading } from './EInkRefresh';
 
 interface Props {
   pdf: PdfDocument;
   pageNumber: number;
   width: number;
+  reducedMotion?: boolean;
 }
 
-export function PdfPage({ pdf, pageNumber, width }: Props) {
+export function PdfPage({ pdf, pageNumber, width, reducedMotion = false }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
@@ -88,7 +90,7 @@ export function PdfPage({ pdf, pageNumber, width }: Props) {
     <div ref={wrapRef} className={`pdf-page ${ready ? 'ready' : ''}`}>
       <canvas ref={canvasRef} />
       <div ref={textLayerRef} className="textLayer" aria-hidden="false" />
-      {!ready && <div className="page-loading"><span className="spinner" /></div>}
+      {!ready && <div className="page-loading"><EInkLoading compact reducedMotion={reducedMotion} /></div>}
     </div>
   );
 }

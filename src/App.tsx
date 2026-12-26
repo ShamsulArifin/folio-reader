@@ -40,6 +40,7 @@ export default function App() {
   const [activeDocId, setActiveDocId] = useState<string | null>(null);
   const [openPage, setOpenPage] = useState<number | undefined>(undefined);
   const [notesTarget, setNotesTarget] = useState<string | undefined>(undefined);
+  const [mobileAppearanceOpen, setMobileAppearanceOpen] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   /* Repair notes saved before stray ==== highlight artifacts were prevented. */
@@ -232,24 +233,24 @@ export default function App() {
         <div className="brand">
           <div className="brand-mark"><BookOpen size={20} strokeWidth={1.6} /></div>
           <div className="brand-text">
-            <strong>Folio</strong>
+            <strong>Leaf</strong>
             <span>E-Ink reader</span>
           </div>
         </div>
 
         <div className="nav-section-label">Workspace</div>
         <div className="nav-items">
-          <button className={view === 'library' ? 'active' : ''} onClick={() => setView('library')}>
-            <LibraryBig size={18} /> Library <span className="nav-count">{docs.filter((d) => !d.archived).length}</span>
+          <button className={view === 'library' ? 'active' : ''} onClick={() => { setView('library'); setMobileAppearanceOpen(false); }} title="Library" aria-label="Library">
+            <LibraryBig size={18} /> <span className="nav-label">Library</span> <span className="nav-count">{docs.filter((d) => !d.archived).length}</span>
           </button>
-          <button className={view === 'notes' ? 'active' : ''} onClick={() => { setNotesTarget(undefined); setView('notes'); }}>
-            <NotebookPen size={18} /> Notes <span className="nav-count">{notes.length}</span>
+          <button className={view === 'notes' ? 'active' : ''} onClick={() => { setNotesTarget(undefined); setView('notes'); setMobileAppearanceOpen(false); }} title="Notes" aria-label="Notes">
+            <NotebookPen size={18} /> <span className="nav-label">Notes</span> <span className="nav-count">{notes.length}</span>
           </button>
-          <button className={view === 'bookmarks' ? 'active' : ''} onClick={() => setView('bookmarks')}>
-            <Bookmark size={18} /> Bookmarks <span className="nav-count">{bookmarks.length}</span>
+          <button className={view === 'bookmarks' ? 'active' : ''} onClick={() => { setView('bookmarks'); setMobileAppearanceOpen(false); }} title="Bookmarks" aria-label="Bookmarks">
+            <Bookmark size={18} /> <span className="nav-label">Bookmarks</span> <span className="nav-count">{bookmarks.length}</span>
           </button>
-          <button className={view === 'drive' ? 'active' : ''} onClick={() => setView('drive')}>
-            <Cloud size={18} /> Google Drive
+          <button className={view === 'drive' ? 'active' : ''} onClick={() => { setView('drive'); setMobileAppearanceOpen(false); }} title="Google Drive" aria-label="Google Drive">
+            <Cloud size={18} /> <span className="nav-label">Drive</span>
           </button>
         </div>
 
@@ -285,12 +286,48 @@ export default function App() {
             <span>{THEMES.find((t) => t.id === settings.theme)?.name} theme</span>
           </div>
         </div>
+
+        <div className="mobile-appearance">
+          <button
+            className={`icon-btn ${mobileAppearanceOpen ? 'active' : ''}`}
+            onClick={() => setMobileAppearanceOpen((v) => !v)}
+            title="Appearance"
+            aria-label="Appearance"
+          >
+            {settings.theme === 'ink' ? <Moon size={19} /> : <Sun size={19} />}
+          </button>
+          {mobileAppearanceOpen && (
+            <div className="popover mobile-theme-popover">
+              <div className="popover-head">
+                Appearance
+                <button className="icon-btn tiny" onClick={() => setMobileAppearanceOpen(false)} aria-label="Close">
+                  <X size={14} />
+                </button>
+              </div>
+              <span className="field-label">Theme</span>
+              <div className="theme-swatches">
+                {THEMES.map((t) => (
+                  <button
+                    key={t.id}
+                    className={`theme-swatch ${settings.theme === t.id ? 'active' : ''}`}
+                    style={{ background: t.swatch }}
+                    title={t.name}
+                    aria-label={t.name}
+                    onClick={() => updateSettings({ theme: t.id })}
+                  />
+                ))}
+              </div>
+              <div className="theme-name">{THEMES.find((t) => t.id === settings.theme)?.name}</div>
+            </div>
+          )}
+        </div>
       </nav>
 
       <main className="main-area">
         {view === 'library' && (
           <Library
             docs={docs}
+            recentDocs={recentDocs}
             bookmarks={bookmarks}
             notes={notes}
             settings={settings}

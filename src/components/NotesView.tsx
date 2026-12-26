@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   BookOpen,
   Clock3,
   Eraser,
@@ -63,6 +64,7 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
   const [filter, setFilter] = useState<'all' | 'pinned'>('all');
   const [preview, setPreview] = useState(false);
   const [mode, setMode] = useState<'write' | 'draw'>('write');
+  const [mobileNoteOpen, setMobileNoteOpen] = useState(false);
   const [selMenu, setSelMenu] = useState<{ start: number; end: number; x: number; y: number } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mirrorRef = useRef<HTMLDivElement>(null);
@@ -74,6 +76,7 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
     setSelectedId(initialSelectedId);
     setPreview(false);
     setMode('draw');
+    setMobileNoteOpen(true);
   }, [initialSelectedId]);
 
   const filtered = useMemo(() => {
@@ -100,6 +103,7 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
     setNotes((prev) => [note, ...prev]);
     setSelectedId(note.id);
     setPreview(false);
+    setMobileNoteOpen(true);
     onToast('New note created');
   };
 
@@ -154,6 +158,7 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
     if (!selected) return;
     setNotes((prev) => prev.filter((n) => n.id !== selected.id));
     setSelectedId(null);
+    setMobileNoteOpen(false);
     onToast('Note deleted');
   };
 
@@ -173,7 +178,7 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
         </div>
       </header>
 
-      <div className="notes-workspace">
+      <div className={`notes-workspace ${mobileNoteOpen ? 'mobile-note-open' : ''}`}>
         <aside className="notes-list-pane">
           <div className="notes-list-tools">
             <div className="search-field compact">
@@ -197,7 +202,7 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
               <button
                 key={note.id}
                 className={`note-list-item ${selectedId === note.id ? 'active' : ''}`}
-                onClick={() => { setSelectedId(note.id); setPreview(false); }}
+                onClick={() => { setSelectedId(note.id); setPreview(false); setMobileNoteOpen(true); }}
               >
                 <div className="note-list-top">
                   <strong>{note.title || 'Untitled note'}</strong>
@@ -227,6 +232,14 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
           ) : (
             <>
               <div className="note-editor-head">
+                <button
+                  className="icon-btn mobile-note-back"
+                  onClick={() => setMobileNoteOpen(false)}
+                  title="Back to notes"
+                  aria-label="Back to notes"
+                >
+                  <ArrowLeft size={18} />
+                </button>
                 <input
                   className="note-title-input"
                   value={selected.title}
@@ -277,7 +290,7 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
                   <button className="icon-btn danger" onClick={remove} title="Delete note">
                     <Trash2 size={16} />
                   </button>
-                  <button className="icon-btn" onClick={() => setSelectedId(null)} title="Close note">
+                  <button className="icon-btn" onClick={() => { setSelectedId(null); setMobileNoteOpen(false); }} title="Close note">
                     <X size={16} />
                   </button>
                 </div>

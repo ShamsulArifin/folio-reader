@@ -275,14 +275,14 @@ export function DriveView({ docs, onImport, onOpenDoc, onToast }: Props) {
             <div className="drive-how-grid">
               <div><span>1</span><strong>Connect</strong><p>Sign in with the Google account that owns the folder.</p></div>
               <div><span>2</span><strong>Choose a folder</strong><p>Pick any folder from the Google Picker dialog.</p></div>
-              <div><span>3</span><strong>Import</strong><p>Select the files you want and they appear in your Folio library.</p></div>
+              <div><span>3</span><strong>Import</strong><p>Select the files you want and they appear in your Leaf library.</p></div>
             </div>
           </div>
         )}
 
         <div className="drive-footnote">
           <Trash2 size={13} />
-          <span>Imports copy files into Folio's local storage. Notes and highlights stay on this device; no changes are written back to Drive.</span>
+          <span>Imports copy files into Leaf's local storage. Notes and highlights stay on this device; no changes are written back to Drive.</span>
           {unsupportedCount > 0 && <span>{unsupportedCount} skipped</span>}
         </div>
       </div>

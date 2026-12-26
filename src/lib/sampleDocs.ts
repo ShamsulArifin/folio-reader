@@ -138,7 +138,7 @@ export const SAMPLE_DOCS: SampleDoc[] = [
   {
     id: 'sample-quiet-page',
     title: 'The Quiet Page',
-    author: 'Folio Editions',
+    author: 'Leaf Editions',
     subtitle: 'Essays on reading and attention',
     accent: '#3f4b44',
     tags: ['essays', 'reading'],
@@ -147,7 +147,7 @@ export const SAMPLE_DOCS: SampleDoc[] = [
   {
     id: 'sample-field-notes',
     title: 'Field Notes on Seeing',
-    author: 'Folio Editions',
+    author: 'Leaf Editions',
     subtitle: 'A small handbook of observation',
     accent: '#7a5c3e',
     tags: ['nature', 'notes'],
@@ -156,7 +156,7 @@ export const SAMPLE_DOCS: SampleDoc[] = [
   {
     id: 'sample-ink-history',
     title: 'A Short History of Ink',
-    author: 'Folio Editions',
+    author: 'Leaf Editions',
     subtitle: 'From the scriptorium to the printed page',
     accent: '#4a5568',
     tags: ['history', 'books'],
@@ -165,7 +165,7 @@ export const SAMPLE_DOCS: SampleDoc[] = [
   {
     id: 'sample-notebook-method',
     title: 'The Notebook Method',
-    author: 'Folio Editions',
+    author: 'Leaf Editions',
     subtitle: 'A practical guide to keeping notes',
     accent: '#6b4f5d',
     tags: ['productivity', 'notes'],
