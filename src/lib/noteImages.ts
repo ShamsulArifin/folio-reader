@@ -73,6 +73,11 @@ function hydrateImage(img: HTMLImageElement): void {
   });
 }
 
+/** Resolve a single token-src image element (used by editor node views). */
+export function resolveNoteImageElement(img: HTMLImageElement): void {
+  hydrateImage(img);
+}
+
 /** Replace every token src under a DOM subtree with a live object URL. */
 export function resolveNoteImages(root: HTMLElement): void {
   root.querySelectorAll('img').forEach((img) => hydrateImage(img as HTMLImageElement));

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Highlight from '@tiptap/extension-highlight';
-import Image from '@tiptap/extension-image';
 import Placeholder from '@tiptap/extension-placeholder';
 import TextAlign from '@tiptap/extension-text-align';
 import {
@@ -31,6 +30,7 @@ import {
 import type { NoteFontId, NotePageStyle } from '../types';
 import { noteContentToHtml } from '../lib/text';
 import { resolveNoteImages, storeNoteImageFile } from '../lib/noteImages';
+import { ResizableImage } from './NoteImageResizable';
 
 const HL_COLORS: { id: 'yellow' | 'green' | 'pink' | 'blue'; value: string }[] = [
   { id: 'yellow', value: 'var(--hl-yellow)' },
@@ -38,6 +38,20 @@ const HL_COLORS: { id: 'yellow' | 'green' | 'pink' | 'blue'; value: string }[] =
   { id: 'pink', value: 'var(--hl-pink)' },
   { id: 'blue', value: 'var(--hl-blue)' },
 ];
+
+/** Put a node selection on the image with the given src, if present. */
+function selectImageNode(editor: Editor, src: string): void {
+  let target: number | null = null;
+  editor.state.doc.descendants((node, pos) => {
+    if (target !== null) return false;
+    if (node.type.name === 'image' && node.attrs.src === src) {
+      target = pos;
+      return false;
+    }
+    return true;
+  });
+  if (target !== null) editor.commands.setNodeSelection(target);
+}
 
 interface Props {
   value: string;
@@ -73,9 +87,11 @@ export function NoteEditor({ value, onChange, font, pageStyle, readOnly = false,
         editor
           .chain()
           .focus()
-          .insertContentAt(position, { type: 'image', attrs: { src: tokens[i], alt } })
+          .insertContentAt(position + i, { type: 'image', attrs: { src: tokens[i], alt } })
           .run();
       }
+      /* Select the last inserted image so its resize/reposition handles show. */
+      selectImageNode(editor, tokens[tokens.length - 1]);
       resolveNoteImages(editor.view.dom);
       onToastRef.current?.(images.length === 1 ? 'Image added' : `${images.length} images added`);
     } catch (e) {
@@ -90,7 +106,7 @@ export function NoteEditor({ value, onChange, font, pageStyle, readOnly = false,
     extensions: [
       StarterKit.configure({ link: { openOnClick: false } }),
       Highlight.configure({ multicolor: true }),
-      Image.configure({ inline: true }),
+      ResizableImage.configure({ inline: true }),
       Placeholder.configure({ placeholder: placeholder ?? 'Write freely… select text to format, highlight, or add images' }),
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
     ],

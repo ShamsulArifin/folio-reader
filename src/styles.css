@@ -518,6 +518,19 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 20px; }
   max-width: 100%; height: auto; border-radius: 8px;
   border: 1px solid var(--border); vertical-align: middle; margin: 4px 2px;
 }
+.note-img-wrap { position: relative; display: inline-block; line-height: 0; vertical-align: middle; max-width: 100%; }
+.note-img-wrap img { display: block; cursor: grab; }
+.note-img-wrap img:active { cursor: grabbing; }
+.note-img-wrap.selected { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+.img-handle {
+  position: absolute; width: 12px; height: 12px;
+  background: var(--accent); border: 2px solid var(--paper);
+  border-radius: 3px; touch-action: none; box-sizing: border-box;
+}
+.img-handle.handle-nw { left: -7px; top: -7px; cursor: nwse-resize; }
+.img-handle.handle-ne { right: -7px; top: -7px; cursor: nesw-resize; }
+.img-handle.handle-sw { left: -7px; bottom: -7px; cursor: nesw-resize; }
+.img-handle.handle-se { right: -7px; bottom: -7px; cursor: nwse-resize; }
 .note-editor .tiptap mark { background: var(--hl-yellow); color: inherit; border-radius: 2px; padding: 0 1px; }
 .note-editor .tiptap p.is-editor-empty:first-child::before {
   content: attr(data-placeholder); color: var(--muted);
