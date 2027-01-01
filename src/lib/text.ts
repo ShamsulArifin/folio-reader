@@ -122,96 +122,55 @@ export function renderInline(text: string): string {
     .replace(/\[(.+?)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
 }
 
-const NOTE_MARKER = /==(?:(\w+)\|)?((?:(?!==)[^\n])+?)==/g;
-
-/** Remove highlight markers while keeping their text. With no predicate, all
-    highlights in the note are removed. */
-export function removeHighlightMarkers(content: string, match?: (text: string) => boolean): string {
-  /* Old runs of stray == signs are highlight artifacts, never real text. */
-  const cleaned = content.replace(/={4,}/g, '');
-  return cleaned.replace(NOTE_MARKER, (whole, _color: string | undefined, body: string) =>
-    !match || match(body) ? body : whole,
-  );
-}
-
-/** Remove stray ==== left by older versions without touching valid highlights. */
+/** Remove stray ==== left by the old marker-based highlighter. */
 export function cleanHighlightArtifacts(content: string): string {
   return content.replace(/={4,}/g, '');
 }
 
-/** Remove any highlight touching the given range, keeping its text. */
-export function removeHighlightsInRange(content: string, start: number, end: number): string {
-  let from = Math.min(start, end);
-  let to = Math.max(start, end);
-  NOTE_MARKER.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = NOTE_MARKER.exec(content))) {
-    if (match.index + match[0].length > from && match.index < to) {
-      from = Math.min(from, match.index);
-      to = Math.max(to, match.index + match[0].length);
-      NOTE_MARKER.lastIndex = to;
-    }
-  }
-  return `${content.slice(0, from)}${removeHighlightMarkers(content.slice(from, to))}${content.slice(to)}`;
+/* ---------- note content migration ----------
+   Notes written before the rich editor stored markdown-ish text with
+   ==highlight== markers. Notes now store rich HTML produced by the editor.
+   These helpers convert legacy content once and derive plain-text excerpts
+   for lists and search regardless of the stored format. */
+
+function looksLikeNoteHtml(content: string): boolean {
+  return /<\/?(?:p|h[1-6]|ul|ol|li|blockquote|pre|code|strong|em|u|s|mark|br|img|div)\b/i.test(content);
 }
 
-/** Wrap a selection in highlight markers. If the selection touches an existing
-    marker, the whole marker is replaced instead of being nested (which is what
-    produced stray ==== signs). Whitespace-only selections are ignored. */
-export function applyNoteHighlight(
-  content: string,
-  start: number,
-  end: number,
-  color: string,
-): { content: string; cursor: number } | null {
-  let from = Math.min(start, end);
-  let to = Math.max(start, end);
-  NOTE_MARKER.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = NOTE_MARKER.exec(content))) {
-    if (match.index + match[0].length > from && match.index < to) {
-      from = Math.min(from, match.index);
-      to = Math.max(to, match.index + match[0].length);
-      NOTE_MARKER.lastIndex = to;
-    }
-  }
-  const chosen = removeHighlightMarkers(content.slice(from, to));
-  if (!chosen.trim()) return null;
-
-  const leading = chosen.match(/^\s*/)?.[0] ?? '';
-  const trailing = chosen.match(/\s*$/)?.[0] ?? '';
-  const core = chosen.slice(leading.length, chosen.length - trailing.length || undefined);
-  const open = color === 'yellow' ? '==' : `==${color}|`;
-  const marked = leading + core
-    .split('\n')
-    .map((line) => (line.trim() ? `${open}${line}==` : line))
-    .join('\n') + trailing;
-
-  return {
-    content: `${content.slice(0, from)}${marked}${content.slice(to)}`,
-    cursor: from + marked.length,
-  };
-}
-
-/** True when the note has at least one highlight marker. */
-export function hasHighlights(content: string): boolean {
-  NOTE_MARKER.lastIndex = 0;
-  return /={4,}/.test(content) || NOTE_MARKER.test(content);
-}
-
-/** Render note markers as coloured <mark> without changing any other text,
-    so it can be layered behind a textarea at exactly the same text layout. */
-export function renderHighlightedText(content: string): string {
-  const escape = (s: string) =>
-    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const marked = escape(content).replace(
-    /==(?:(\w+)\|)?((?:(?!==)[^\n])+?)==/g,
-    (_match, rawColor: string | undefined, body: string) => {
-      const color = ['yellow', 'green', 'pink', 'blue'].includes(rawColor ?? '') ? rawColor! : 'yellow';
-      return `<mark class="note-mark mark-${color}">${body}</mark>`;
+/** Legacy highlight marks carry their colour in a class; the rich editor's
+    highlight mark reads and writes a data-colour attribute plus an inline
+    background-colour style. Emit both so migrated marks round-trip. */
+function marksToInlineStyles(html: string): string {
+  return html.replace(
+    /<mark([^>]*)>/g,
+    (_open: string, attrs: string) => {
+      const color = attrs.match(/mark-(yellow|green|pink|blue)/)?.[1] ?? 'yellow';
+      return `<mark data-color="var(--hl-${color})" style="background-color: var(--hl-${color})">`;
     },
   );
-  return marked;
+}
+
+/** Normalise any stored note content into editor-ready HTML. */
+export function noteContentToHtml(content: string): string {
+  const cleaned = cleanHighlightArtifacts(content ?? '');
+  if (!cleaned.trim()) return '';
+  if (looksLikeNoteHtml(cleaned)) return cleaned;
+  return marksToInlineStyles(renderMarkdown(cleaned));
+}
+
+/** Plain-text excerpt of a note for lists, previews and search. */
+export function noteExcerpt(content: string, max = 90): string {
+  const text = cleanHighlightArtifacts(content ?? '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#\d+;/g, ' ')
+    .replace(/[#*`>_|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
 export function renderMarkdown(md: string): string {

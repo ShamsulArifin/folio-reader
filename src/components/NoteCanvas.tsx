@@ -180,12 +180,36 @@ export function NoteCanvas({ objects, onChange }: Props) {
     onChange(next);
   }, [onChange]);
 
-  const toSvg = (e: ReactPointerEvent): CanvasPoint => {
-    const box = svgRef.current!.getBoundingClientRect();
+  /* The SVG letterboxes its 1000×700 viewBox inside whatever box the layout
+     gives it (preserveAspectRatio "xMidYMid meet"), so pointer coordinates
+     must be mapped through the uniform scale plus the centred offsets — not
+     stretched across the full bounding box, which skewed every gesture. */
+  const viewBoxMetrics = () => {
+    const box = svgRef.current?.getBoundingClientRect();
+    const scale = box ? Math.min(box.width / VB_W, box.height / VB_H) || 1 : 1;
     return {
-      x: ((e.clientX - box.left) / box.width) * VB_W,
-      y: ((e.clientY - box.top) / box.height) * VB_H,
+      box,
+      scale,
+      offsetX: box ? (box.width - VB_W * scale) / 2 : 0,
+      offsetY: box ? (box.height - VB_H * scale) / 2 : 0,
     };
+  };
+
+  const toSvg = (e: ReactPointerEvent): CanvasPoint => {
+    const { box, scale, offsetX, offsetY } = viewBoxMetrics();
+    if (!box) return { x: 0, y: 0 };
+    return {
+      x: Math.max(0, Math.min(VB_W, (e.clientX - box.left - offsetX) / scale)),
+      y: Math.max(0, Math.min(VB_H, (e.clientY - box.top - offsetY) / scale)),
+    };
+  };
+
+  /* Place overlays (the text tool input) at the on-screen point that matches a
+     viewBox coordinate, using the same letterbox mapping. */
+  const svgToContainerPx = (p: CanvasPoint): { left: string; top: string } => {
+    const { box, scale, offsetX, offsetY } = viewBoxMetrics();
+    if (!box) return { left: `${(p.x / VB_W) * 100}%`, top: `${(p.y / VB_H) * 100}%` };
+    return { left: `${offsetX + p.x * scale}px`, top: `${offsetY + p.y * scale}px` };
   };
 
   const makeObject = (type: Exclude<CanvasTool, 'select' | 'text'>, start: CanvasPoint, current: CanvasPoint): CanvasObject => {
@@ -332,10 +356,16 @@ export function NoteCanvas({ objects, onChange }: Props) {
       if (handle.includes('n')) { y = original.y + ldy; h = Math.max(10, original.h - ldy); }
       const sx = w / Math.max(1, original.w);
       const sy = h / Math.max(1, original.h);
+      /* Stroke weight must grow with the object, or resized drawings look
+         thinner than what was originally drawn. */
+      const strokeFactor = (Math.abs(sx) + Math.abs(sy)) / 2;
       const next = itemsRef.current.map((obj) => {
         if (obj.id !== original.id) return obj;
         return {
           ...obj, x, y, w, h,
+          strokeWidth: obj.type === 'text'
+            ? obj.strokeWidth
+            : Math.max(1, +(obj.strokeWidth * strokeFactor).toFixed(2)),
           points: obj.points?.map((q) => ({ x: q.x * sx, y: q.y * sy })),
         };
       });
@@ -522,6 +552,7 @@ export function NoteCanvas({ objects, onChange }: Props) {
         ref={svgRef}
         className={`canvas-svg tool-${tool}`}
         viewBox={`0 0 ${VB_W} ${VB_H}`}
+        preserveAspectRatio="xMidYMid meet"
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
@@ -574,7 +605,7 @@ export function NoteCanvas({ objects, onChange }: Props) {
         <input
           className="canvas-text-input"
           autoFocus
-          style={{ left: `${(textDraft.x / VB_W) * 100}%`, top: `${(textDraft.y / VB_H) * 100}%` }}
+          style={svgToContainerPx(textDraft)}
           placeholder="Type and press Enter"
           onPointerDown={(e) => e.stopPropagation()}
           onKeyDown={(e) => {

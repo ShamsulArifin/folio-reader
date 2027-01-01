@@ -33,16 +33,16 @@ import type {
   Settings,
   ToolId,
 } from '../types';
-import { renderHighlightedText } from '../lib/text';
 import { getSample } from '../lib/sampleDocs';
 import { getFile, uid } from '../lib/storage';
-import { charsPerPageFor, getHeadings, paginateText, renderInline, searchPages, type Heading } from '../lib/text';
+import { charsPerPageFor, getHeadings, noteExcerpt, paginateText, renderInline, searchPages, type Heading } from '../lib/text';
 import { loadPdf, searchPdf, type PdfDocument } from '../lib/pdf';
+import { deleteNoteImages } from '../lib/noteImages';
 import { PdfPage } from './PdfPage';
 import { AnnotationLayer, type Rect } from './AnnotationLayer';
 import { ThemePanel } from './ThemePanel';
 import { NoteFontPicker } from './NoteFontPicker';
-import { NoteHighlighter } from './NoteHighlighter';
+import { NoteEditor } from './NoteEditor';
 import { applyTextHighlights, clearTextHighlights, selectionOffsets } from '../lib/highlights';
 import { EInkLoading, EInkRefresh } from './EInkRefresh';
 
@@ -152,8 +152,6 @@ export function Reader(props: Props) {
 
   const contentRef = useRef<HTMLDivElement>(null);
   const pageRefs = useRef<Record<number, HTMLDivElement | null>>({});
-  const inlineTextareaRef = useRef<HTMLTextAreaElement>(null);
-  const inlineMirrorRef = useRef<HTMLDivElement>(null);
   const updateDocRef = useRef(onUpdateDoc);
   updateDocRef.current = onUpdateDoc;
 
@@ -895,12 +893,6 @@ export function Reader(props: Props) {
                       onChange={(e) => updateNote(editNote.id, { title: e.target.value })}
                       placeholder="Note title"
                     />
-                    <NoteHighlighter
-                      textareaRef={inlineTextareaRef}
-                      value={editNote.content}
-                      onChange={(content) => updateNote(editNote.id, { content })}
-                      onToast={onToast}
-                    />
                     {onOpenNotes && (
                       <button
                         className="icon-btn tiny"
@@ -925,6 +917,7 @@ export function Reader(props: Props) {
                     <button
                       className="icon-btn tiny danger"
                       onClick={() => {
+                        void deleteNoteImages(editNote.content);
                         setNotes((prev) => prev.filter((n) => n.id !== editNote.id));
                         setEditingNoteId(null);
                       }}
@@ -934,24 +927,15 @@ export function Reader(props: Props) {
                     </button>
                     <button className="icon-btn tiny" onClick={() => setEditingNoteId(null)} title="Done"><X size={14} /></button>
                   </div>
-                  <div className="note-editor-surface inline-note-surface">
-                    <div
-                      ref={inlineMirrorRef}
-                      aria-hidden="true"
-                      className={`note-highlight-mirror note-font-${editNote.font ?? 'default'}`}
-                      dangerouslySetInnerHTML={{ __html: renderHighlightedText(editNote.content) }}
-                    />
-                    <textarea
-                      ref={inlineTextareaRef}
-                      className={`note-content-input note-font-${editNote.font ?? 'default'}`}
-                      value={editNote.content}
-                      onChange={(e) => updateNote(editNote.id, { content: e.target.value })}
-                      onScroll={(e) => {
-                        if (inlineMirrorRef.current) inlineMirrorRef.current.scrollTop = e.currentTarget.scrollTop;
-                      }}
-                      placeholder="Write a thought…"
-                    />
-                  </div>
+                  <NoteEditor
+                    key={editNote.id}
+                    value={editNote.content}
+                    onChange={(content) => updateNote(editNote.id, { content })}
+                    font={editNote.font}
+                    compact
+                    onToast={onToast}
+                    placeholder="Write a thought…"
+                  />
                   {editNote.page && <span className="inline-note-page">Page {editNote.page}</span>}
                 </div>
               )}
@@ -968,7 +952,7 @@ export function Reader(props: Props) {
                     <strong>{n.title || 'Untitled'}</strong>
                     {n.pinned && <Pin size={11} fill="currentColor" />}
                   </div>
-                  <p>{n.content.trim().slice(0, 70) || 'Empty note'}</p>
+                  <p>{noteExcerpt(n.content, 70) || 'Empty note'}</p>
                   <small>Page {n.page ?? '—'}</small>
                 </button>
               ))}
