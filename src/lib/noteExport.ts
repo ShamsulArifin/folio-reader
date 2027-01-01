@@ -81,6 +81,28 @@ function applyImages(html: string, urls: Map<string, string>): string {
   return out;
 }
 
+/* Floating images are absolutely positioned inside the exported note body,
+   which is narrower than the editor pane. Clamp them inside the printable
+   width and make sure the body grows tall enough to contain the lowest one. */
+function prepareFloats(html: string): { html: string; minHeight: number } {
+  const parsed = new DOMParser().parseFromString(`<div id="root">${html}</div>`, 'text/html');
+  const root = parsed.body.querySelector('#root');
+  if (!root) return { html, minHeight: 0 };
+  const printableWidth = 620;
+  let maxBottom = 0;
+  root.querySelectorAll('img').forEach((img) => {
+    const el = img as HTMLImageElement;
+    const style = el.getAttribute('style') ?? '';
+    if (!style.includes('position:absolute')) return;
+    const left = parseFloat(el.style.left) || 0;
+    const top = parseFloat(el.style.top) || 0;
+    const width = parseFloat(el.style.width) || parseFloat(el.getAttribute('width') ?? '') || 320;
+    el.style.left = `${Math.min(Math.max(0, left), printableWidth - Math.min(width, printableWidth))}px`;
+    maxBottom = Math.max(maxBottom, top + width * 0.8);
+  });
+  return { html: root.innerHTML, minHeight: Math.ceil(maxBottom + 24) };
+}
+
 function fontFaceCss(): string {
   return Object.values(HANDWRITING)
     .map(
@@ -90,7 +112,8 @@ function fontFaceCss(): string {
 }
 
 function sheetHtml(note: Note, urls: Map<string, string>): string {
-  const contentHtml = applyImages(noteContentToHtml(note.content), urls);
+  const { html: contentHtml, minHeight } = prepareFloats(applyImages(noteContentToHtml(note.content), urls));
+  const bodyStyle = minHeight ? ` style="min-height:${minHeight}px"` : '';
   const tags = note.tags.length
     ? note.tags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join(' ')
     : '';
@@ -109,7 +132,7 @@ function sheetHtml(note: Note, urls: Map<string, string>): string {
         <p class="meta">${escapeHtml(meta)}</p>
         ${tags ? `<p class="meta">${tags}</p>` : ''}
       </header>
-      <div class="body note-font-${note.font ?? 'default'} note-paper-${note.pageStyle ?? 'lined'}">${contentHtml}</div>
+      <div class="body note-font-${note.font ?? 'default'} note-paper-${note.pageStyle ?? 'lined'}"${bodyStyle}>${contentHtml}</div>
       ${drawing}
     </section>`;
 }
@@ -142,7 +165,7 @@ body { background: var(--paper); color: var(--text); font-family: Georgia, 'Time
 .sheet-head h1 { font-size: 22pt; font-weight: 500; margin: 0 0 4pt; }
 .sheet-head .meta { font-size: 9pt; color: var(--muted); margin: 0 0 14pt; }
 .tag { display: inline-block; border: 1px solid var(--border); border-radius: 4px; padding: 1pt 5pt; font-size: 8pt; color: var(--text-soft); margin-right: 4pt; }
-.body { font-size: 12pt; line-height: var(--note-line-height, 1.8); padding: 0 2px; }
+.body { font-size: 12pt; line-height: var(--note-line-height, 1.8); padding: 0 2px; position: relative; }
 .body p { margin: 0 0 0.7em; }
 .body h1 { font-size: 18pt; font-weight: 500; margin: 1em 0 0.35em; }
 .body h2 { font-size: 15pt; font-weight: 500; margin: 1em 0 0.35em; }
