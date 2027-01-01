@@ -247,12 +247,18 @@ function canvasObjectMarkup(obj: CanvasObject, palette: string[]): string {
   return `<g transform="translate(${obj.x} ${obj.y}) rotate(${obj.rotation} ${obj.w / 2} ${obj.h / 2})">${inner}</g>`;
 }
 
-/** Serialize a note's drawing layer as standalone SVG for embedding in exports. */
-export function renderCanvasSvg(objects: CanvasObject[]): string {
-  const palette = readPalette();
-  const body = objects.map((obj) => canvasObjectMarkup(obj, palette)).join('');
+/** Serialize a note's drawing layer as standalone SVG for embedding in exports.
+    Pass a palette to override the current theme — exports always render on
+    light paper, so they pass the light palette regardless of app theme. */
+export function renderCanvasSvg(objects: CanvasObject[], palette: string[] = readPalette()): string {
+  const resolved = palette;
+  const body = objects.map((obj) => canvasObjectMarkup(obj, resolved)).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VB_W} ${VB_H}" role="img" aria-label="Note drawing">${body}</svg>`;
 }
+
+/** Light-theme drawing colours for PDF export (dark-mode strokes are tuned for
+    dark paper and would wash out on a printed page). */
+export const CANVAS_LIGHT_PALETTE: string[] = [...LEGACY_COLORS];
 
 function boundsOf(objects: CanvasObject[]): Bounds | null {
   if (!objects.length) return null;

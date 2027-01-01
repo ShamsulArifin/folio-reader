@@ -8,7 +8,7 @@ import type { Note } from '../types';
 import { formatDate, getFile } from './storage';
 import { noteContentToHtml } from './text';
 import { noteImageIds } from './noteImages';
-import { renderCanvasSvg } from '../components/NoteCanvas';
+import { renderCanvasSvg, CANVAS_LIGHT_PALETTE } from '../components/NoteCanvas';
 
 /* Export flow: build a self-contained print document that mirrors the note
    (rich text, highlights, handwriting font, page style, embedded images and
@@ -26,10 +26,25 @@ const HANDWRITING: Record<string, { family: string; url: string; size: string; l
   reenie: { family: 'Reenie Beanie', url: reenieUrl, size: '19pt', lineHeight: '1.15' },
 };
 
-const THEME_VARS = [
-  '--paper', '--surface', '--surface-2', '--text', '--text-soft', '--muted',
-  '--border', '--accent', '--hl-yellow', '--hl-green', '--hl-pink', '--hl-blue',
-];
+/* Exports always use a light print palette, independent of the active app
+   theme. Printing from Night ink used to snapshot dark tokens, which produced
+   light-on-dark pages whose backgrounds most print pipelines drop, leaving
+   near-invisible text — and highlight/rule colours tuned for dark paper. */
+
+const PRINT_VARS: Record<string, string> = {
+  '--paper': '#fffefa',
+  '--surface': '#f8f6f0',
+  '--surface-2': '#f1eee5',
+  '--text': '#22231f',
+  '--text-soft': '#565851',
+  '--muted': '#8b8b82',
+  '--border': '#d7d3c8',
+  '--accent': '#2e3a34',
+  '--hl-yellow': 'rgba(238, 193, 71, 0.45)',
+  '--hl-green': 'rgba(126, 189, 138, 0.4)',
+  '--hl-pink': 'rgba(228, 148, 163, 0.38)',
+  '--hl-blue': 'rgba(132, 179, 224, 0.38)',
+};
 
 function escapeHtml(value: string): string {
   return value
@@ -85,7 +100,7 @@ function sheetHtml(note: Note, urls: Map<string, string>): string {
     note.page ? `Reading page ${note.page}` : '',
   ].filter(Boolean).join(' · ');
   const drawing = note.canvas?.length
-    ? `<div class="drawing">${renderCanvasSvg(note.canvas)}<p class="drawing-label">Drawing layer</p></div>`
+    ? `<div class="drawing">${renderCanvasSvg(note.canvas, CANVAS_LIGHT_PALETTE)}<p class="drawing-label">Drawing layer</p></div>`
     : '';
   return `
     <section class="sheet">
@@ -100,10 +115,7 @@ function sheetHtml(note: Note, urls: Map<string, string>): string {
 }
 
 function documentHtml(notes: Note[], urls: Map<string, string>): string {
-  const style = getComputedStyle(document.documentElement);
-  const vars = THEME_VARS.map(
-    (name) => `${name}: ${style.getPropertyValue(name).trim() || 'transparent'};`,
-  ).join('\n');
+  const vars = Object.entries(PRINT_VARS).map(([name, value]) => `${name}: ${value};`).join('\n');
   const fontVars = Object.entries(HANDWRITING)
     .map(([id, font]) => `.body.note-font-${id} { font-family: '${font.family}', cursive; font-size: ${font.size}; --note-line-height: ${font.lineHeight}; }`)
     .join('\n');
