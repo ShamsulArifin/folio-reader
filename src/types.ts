@@ -75,7 +75,7 @@ export interface Highlight {
   createdAt: number;
 }
 
-export type CanvasTool = 'select' | 'pen' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'triangle' | 'star' | 'text';
+export type CanvasTool = 'select' | 'eraser' | 'pen' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'triangle' | 'star' | 'text';
 
 export interface CanvasPoint {
   x: number;
@@ -84,7 +84,7 @@ export interface CanvasPoint {
 
 export interface CanvasObject {
   id: string;
-  type: Exclude<CanvasTool, 'select'>;
+  type: Exclude<CanvasTool, 'select' | 'eraser'>;
   x: number;
   y: number;
   w: number;

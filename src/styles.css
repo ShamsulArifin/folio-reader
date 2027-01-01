@@ -4,6 +4,14 @@
 
 :root,
 :root[data-theme='paper'] {
+  /* Drawing palette tokens. Canvas strokes store the token, and rendering
+     resolves it here, so drawings stay visible on every theme. */
+  --draw-1: #252822;
+  --draw-2: #9a3f38;
+  --draw-3: #3f6a9b;
+  --draw-4: #3f7a55;
+  --draw-5: #a57424;
+  --draw-6: #6b4f8a;
   --bg: #eae7df;
   --surface: #f8f6f0;
   --surface-2: #f1eee5;
@@ -82,6 +90,13 @@
 }
 
 :root[data-theme='ink'] {
+  /* Bright strokes for the dark paper; the light themes keep the defaults. */
+  --draw-1: #e9e7e0;
+  --draw-2: #e3908a;
+  --draw-3: #8fb6e2;
+  --draw-4: #93c7a4;
+  --draw-5: #dcb46c;
+  --draw-6: #b9a2da;
   --bg: #131519;
   --surface: #1d2025;
   --surface-2: #24282e;
@@ -640,6 +655,7 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 20px; }
 .canvas-svg.tool-pen, .canvas-svg.tool-rect, .canvas-svg.tool-ellipse,
 .canvas-svg.tool-line, .canvas-svg.tool-arrow, .canvas-svg.tool-triangle,
 .canvas-svg.tool-star, .canvas-svg.tool-text { cursor: crosshair; }
+.canvas-svg.tool-eraser { cursor: cell; }
 .canvas-toolbar {
   position: absolute; z-index: 5; display: flex; align-items: center; gap: 6px;
   background: color-mix(in srgb, var(--surface) 94%, transparent);

@@ -3,6 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerE
 import {
   ArrowUpRight,
   Circle,
+  Eraser,
   Minus,
   MousePointer2,
   PenLine,
@@ -20,8 +21,40 @@ import { uid } from '../lib/storage';
 
 const VB_W = 1000;
 const VB_H = 700;
-const COLORS = ['#252822', '#9a3f38', '#3f6a9b', '#3f7a55', '#a57424', '#6b4f8a'];
+/* Objects store one of these tokens in `color`; rendering resolves the token
+   against the theme's --draw-N variables. Older drawings saved literal hexes,
+   so keep the legacy values around to map them onto the same tokens. */
+const COLOR_TOKENS = ['draw-1', 'draw-2', 'draw-3', 'draw-4', 'draw-5', 'draw-6'] as const;
+const LEGACY_COLORS = ['#252822', '#9a3f38', '#3f6a9b', '#3f7a55', '#a57424', '#6b4f8a'];
 const WIDTHS = [2, 4, 7];
+
+function readPalette(): string[] {
+  if (typeof window === 'undefined') return [...LEGACY_COLORS];
+  const style = getComputedStyle(document.documentElement);
+  return COLOR_TOKENS.map(
+    (token, i) => style.getPropertyValue(`--${token}`).trim() || LEGACY_COLORS[i],
+  );
+}
+
+/** Token (or legacy hex) → colour that is visible on the current theme. */
+function resolveColor(raw: string | undefined, palette: string[]): string {
+  if (!raw) return palette[0];
+  const tokenIndex = (COLOR_TOKENS as readonly string[]).indexOf(raw);
+  if (tokenIndex >= 0) return palette[tokenIndex];
+  const legacyIndex = LEGACY_COLORS.findIndex((c) => c.toLowerCase() === raw.toLowerCase());
+  if (legacyIndex >= 0) return palette[legacyIndex];
+  return raw;
+}
+
+function distanceToSegment(p: CanvasPoint, a: CanvasPoint, b: CanvasPoint): number {
+  const vx = b.x - a.x;
+  const vy = b.y - a.y;
+  const lengthSq = vx * vx + vy * vy;
+  const t = lengthSq === 0
+    ? 0
+    : Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / lengthSq));
+  return Math.hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy));
+}
 
 interface Props {
   objects: CanvasObject[];
@@ -31,7 +64,7 @@ interface Props {
 type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
 interface DragState {
-  mode: 'move' | 'resize' | 'rotate' | 'draw' | 'marquee';
+  mode: 'move' | 'resize' | 'rotate' | 'draw' | 'erase' | 'marquee';
   start: CanvasPoint;
   snapshot: CanvasObject[];
   originals: Map<string, CanvasObject>;
@@ -60,10 +93,10 @@ function pointsToString(points: CanvasPoint[]): string {
   return points.map((p) => `${p.x},${p.y}`).join(' ');
 }
 
-function shapeElement(obj: CanvasObject, key: string, opacity = 1) {
+function shapeElement(obj: CanvasObject, key: string, palette: string[], opacity = 1) {
   const common = {
     fill: 'none',
-    stroke: obj.color,
+    stroke: resolveColor(obj.color, palette),
     strokeWidth: obj.strokeWidth,
     strokeLinecap: 'round' as const,
     strokeLinejoin: 'round' as const,
@@ -85,7 +118,7 @@ function shapeElement(obj: CanvasObject, key: string, opacity = 1) {
       break;
     case 'text':
       inner = (
-        <text x={0} y={Math.max(obj.h * 0.82, 12)} fontSize={obj.h} fill={obj.color} opacity={opacity}>
+        <text x={0} y={Math.max(obj.h * 0.82, 12)} fontSize={obj.h} fill={resolveColor(obj.color, palette)} opacity={opacity}>
           {obj.text}
         </text>
       );
@@ -144,6 +177,23 @@ function hitObject(obj: CanvasObject, p: CanvasPoint): boolean {
   return lx >= obj.x - pad && lx <= obj.x + obj.w + pad && ly >= obj.y - pad && ly <= obj.y + obj.h + pad;
 }
 
+/** True when an eraser tip at p touches the object — along stroke paths for
+    pen/line/arrow drawings, and via a padded box for shapes and text. */
+function eraserHit(obj: CanvasObject, p: CanvasPoint): boolean {
+  const radius = Math.max(14, obj.strokeWidth * 2.5);
+  if ((obj.type === 'pen' || obj.type === 'line' || obj.type === 'arrow') && obj.points?.length) {
+    const points = obj.points;
+    return points.some((q, i) => {
+      const a = { x: obj.x + q.x, y: obj.y + q.y };
+      const next = points[i + 1];
+      if (!next) return Math.hypot(p.x - a.x, p.y - a.y) <= radius;
+      return distanceToSegment(p, a, { x: obj.x + next.x, y: obj.y + next.y }) <= radius;
+    });
+  }
+  return p.x >= obj.x - radius && p.x <= obj.x + obj.w + radius
+    && p.y >= obj.y - radius && p.y <= obj.y + obj.h + radius;
+}
+
 interface Bounds { x: number; y: number; w: number; h: number }
 
 function boundsOf(objects: CanvasObject[]): Bounds | null {
@@ -158,7 +208,7 @@ function boundsOf(objects: CanvasObject[]): Bounds | null {
 export function NoteCanvas({ objects, onChange }: Props) {
   const [items, setItems] = useState<CanvasObject[]>(objects);
   const [tool, setTool] = useState<CanvasTool>('pen');
-  const [color, setColor] = useState(COLORS[0]);
+  const [color, setColor] = useState<string>(COLOR_TOKENS[0]);
   const [strokeWidth, setStrokeWidth] = useState(3);
   const [selected, setSelected] = useState<string[]>([]);
   const [draft, setDraft] = useState<CanvasObject | null>(null);
@@ -172,6 +222,17 @@ export function NoteCanvas({ objects, onChange }: Props) {
   const draftRef = useRef<CanvasObject | null>(null);
   const dragRef = useRef<DragState | null>(null);
   itemsRef.current = items;
+
+  /* Strokes are drawn with theme-resolved palette colours; re-read them when
+     the app theme changes so dark mode repaints existing drawings too. */
+  const [palette, setPalette] = useState<string[]>(readPalette);
+  useEffect(() => {
+    const update = () => setPalette(readPalette());
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => setItems(objects), [objects]);
 
@@ -215,7 +276,7 @@ export function NoteCanvas({ objects, onChange }: Props) {
     return { left: `${offsetX + p.x * scale}px`, top: `${offsetY + p.y * scale}px` };
   };
 
-  const makeObject = (type: Exclude<CanvasTool, 'select' | 'text'>, start: CanvasPoint, current: CanvasPoint): CanvasObject => {
+  const makeObject = (type: Exclude<CanvasTool, 'select' | 'text' | 'eraser'>, start: CanvasPoint, current: CanvasPoint): CanvasObject => {
     if (type === 'pen') {
       /* Points are stored relative to the object's x/y; the first point is
          always (0, 0) at the place where the pointer went down. */
@@ -242,12 +303,28 @@ export function NoteCanvas({ objects, onChange }: Props) {
     };
   };
 
+  /* Eraser: remove whatever the tip touches, remembering the pre-drag state
+     so the whole sweep is a single undo step. */
+  const eraseAt = (p: CanvasPoint) => {
+    const survivors = itemsRef.current.filter((obj) => !eraserHit(obj, p));
+    if (survivors.length === itemsRef.current.length) return;
+    itemsRef.current = survivors;
+    setItems(survivors);
+    setSelected((prev) => prev.filter((id) => survivors.some((o) => o.id === id)));
+  };
+
   const down = (e: ReactPointerEvent<SVGSVGElement>) => {
     const p = toSvg(e);
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
 
     if (tool === 'text') {
       setTextDraft(p);
+      return;
+    }
+    if (tool === 'eraser') {
+      setSelected([]);
+      dragRef.current = { mode: 'erase', start: p, snapshot: items, originals: new Map() };
+      eraseAt(p);
       return;
     }
     if (tool === 'select') {
@@ -323,6 +400,10 @@ export function NoteCanvas({ objects, onChange }: Props) {
         x: Math.min(drag.start.x, p.x), y: Math.min(drag.start.y, p.y),
         w: Math.abs(p.x - drag.start.x), h: Math.abs(p.y - drag.start.y),
       });
+      return;
+    }
+    if (drag.mode === 'erase') {
+      eraseAt(p);
       return;
     }
     const dx = p.x - drag.start.x;
@@ -508,6 +589,7 @@ export function NoteCanvas({ objects, onChange }: Props) {
   const tools: { id: CanvasTool; icon: ReactNode; label: string }[] = [
     { id: 'select', icon: <MousePointer2 size={16} />, label: 'Select' },
     { id: 'pen', icon: <PenLine size={16} />, label: 'Pen' },
+    { id: 'eraser', icon: <Eraser size={16} />, label: 'Eraser' },
     { id: 'line', icon: <Minus size={16} />, label: 'Line' },
     { id: 'arrow', icon: <ArrowUpRight size={16} />, label: 'Arrow' },
     { id: 'rect', icon: <Square size={16} />, label: 'Rectangle' },
@@ -527,13 +609,14 @@ export function NoteCanvas({ objects, onChange }: Props) {
     >
       <div className="canvas-toolbar top">
         <div className="canvas-colors">
-          {COLORS.map((c) => (
+          {COLOR_TOKENS.map((token, i) => (
             <button
-              key={c}
-              className={`canvas-color ${color === c ? 'active' : ''}`}
-              style={{ background: c }}
-              onClick={() => setColor(c)}
-              title={`Colour ${c}`}
+              key={token}
+              className={`canvas-color ${color === token ? 'active' : ''}`}
+              style={{ background: palette[i] }}
+              onClick={() => setColor(token)}
+              title={`Colour ${i + 1}`}
+              aria-label={`Drawing colour ${i + 1}`}
             />
           ))}
         </div>
@@ -588,8 +671,8 @@ export function NoteCanvas({ objects, onChange }: Props) {
         onPointerUp={up}
         onPointerCancel={up}
       >
-        {items.map((obj) => shapeElement(obj, obj.id))}
-        {draft && shapeElement(draft, 'draft', 0.75)}
+        {items.map((obj) => shapeElement(obj, obj.id, palette))}
+        {draft && shapeElement(draft, 'draft', palette, 0.75)}
         {marquee && (
           <rect
             className="canvas-marquee"
@@ -656,7 +739,7 @@ export function NoteCanvas({ objects, onChange }: Props) {
         />
       )}
 
-      <div className="canvas-hint">Draw with the pen, add a shape, then use Select to move, resize or rotate.</div>
+      <div className="canvas-hint">Draw with the pen, erase mistakes with the eraser, then use Select to move, resize or rotate.</div>
     </div>
   );
 }
