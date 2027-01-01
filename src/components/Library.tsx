@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   ArrowUpDown,
@@ -8,6 +8,7 @@ import {
   Grid2X2,
   List,
   MoreHorizontal,
+  Palette,
   Pin,
   Plus,
   Search,
@@ -18,7 +19,9 @@ import {
   X,
 } from 'lucide-react';
 import type { Bookmark as BookmarkType, DocMeta, Note, Settings } from '../types';
+import { COVER_COLORS } from '../types';
 import { formatBytes, formatDate } from '../lib/storage';
+import { deleteImageToken, resolveNoteImages, storeNoteImageFile } from '../lib/noteImages';
 import { ThemePanel } from './ThemePanel';
 
 interface Props {
@@ -32,11 +35,20 @@ interface Props {
   onDelete: (id: string) => void;
   onTogglePin: (id: string) => void;
   onToggleArchive: (id: string) => void;
+  onUpdateDoc: (id: string, patch: Partial<DocMeta>) => void;
   onChangeSettings: (patch: Partial<Settings>) => void;
 }
 
 type Filter = 'all' | 'pdf' | 'text' | 'pinned' | 'archived';
 type Sort = 'recent' | 'title' | 'added' | 'progress';
+
+const COVER_STYLES: [NonNullable<DocMeta['coverStyle']>, string][] = [
+  ['classic', 'Classic'],
+  ['stripes', 'Stripes'],
+  ['dots', 'Dots'],
+  ['grid', 'Grid'],
+  ['frame', 'Framed'],
+];
 
 export function Library({
   docs,
@@ -49,6 +61,7 @@ export function Library({
   onDelete,
   onTogglePin,
   onToggleArchive,
+  onUpdateDoc,
   onChangeSettings,
 }: Props) {
   const [query, setQuery] = useState('');
@@ -56,10 +69,20 @@ export function Library({
   const [sort, setSort] = useState<Sort>('recent');
   const [layout, setLayout] = useState<'grid' | 'list'>('grid');
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [coverFor, setCoverFor] = useState<string | null>(null);
+  const [coverUploadFor, setCoverUploadFor] = useState<string | null>(null);
   const [showPrefs, setShowPrefs] = useState(false);
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const coverFileRef = useRef<HTMLInputElement>(null);
+  const libraryRef = useRef<HTMLDivElement>(null);
   const dragDepth = useRef(0);
+
+  /* Cover images are stored as blobs behind token URLs; swap live object URLs
+     into the rendered <img> elements whenever the shelf repaints. */
+  useEffect(() => {
+    if (libraryRef.current) resolveNoteImages(libraryRef.current);
+  }, [docs]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -88,8 +111,19 @@ export function Library({
     if (e.dataTransfer.files.length) onImport(e.dataTransfer.files);
   };
 
+  const uploadCover = async (file: File | undefined) => {
+    const docId = coverUploadFor;
+    setCoverUploadFor(null);
+    if (!file || !docId || !file.type.startsWith('image/')) return;
+    const token = await storeNoteImageFile(file);
+    const previous = docs.find((d) => d.id === docId)?.coverImage;
+    if (previous && previous !== token) void deleteImageToken(previous);
+    onUpdateDoc(docId, { coverImage: token });
+  };
+
   return (
     <div
+      ref={libraryRef}
       className={`library ${dragging ? 'dragging' : ''}`}
       onDragEnter={(e) => {
         e.preventDefault();
@@ -243,7 +277,13 @@ export function Library({
                 tabIndex={0}
                 onKeyDown={(e) => e.key === 'Enter' && onOpen(doc)}
               >
-                <div className="doc-cover" style={{ ['--accent' as string]: doc.accent }}>
+                <div
+                  className={`doc-cover cover-style-${doc.coverStyle ?? 'classic'}${doc.coverImage ? ' has-image' : ''}`}
+                  style={{ ['--accent' as string]: doc.accent }}
+                >
+                  {doc.coverImage && (
+                    <img className="cover-img" src={doc.coverImage} alt="" aria-hidden="true" />
+                  )}
                   <div className="cover-grain" />
                   <span className="cover-rule" />
                   {doc.pinned && (
@@ -274,6 +314,11 @@ export function Library({
                       </button>
                       {menuFor === doc.id && (
                         <div className="popover card-menu" onPointerDown={(e) => e.stopPropagation()}>
+                          <button
+                            onClick={(e) => { e.stopPropagation(); setMenuFor(null); setCoverFor(doc.id); }}
+                          >
+                            <Palette size={14} /> Change cover
+                          </button>
                           <button onClick={(e) => { e.stopPropagation(); onTogglePin(doc.id); setMenuFor(null); }}>
                             <Pin size={14} /> {doc.pinned ? 'Unpin' : 'Pin to top'}
                           </button>
@@ -286,6 +331,63 @@ export function Library({
                           >
                             <Trash2 size={14} /> Delete
                           </button>
+                        </div>
+                      )}
+                      {coverFor === doc.id && (
+                        <div className="popover card-menu cover-menu" onPointerDown={(e) => e.stopPropagation()}>
+                          <div className="popover-head">
+                            <span>Change cover</span>
+                            <button className="icon-btn tiny" onClick={() => setCoverFor(null)} aria-label="Close">×</button>
+                          </div>
+                          <div className="cover-colors">
+                            {COVER_COLORS.map((color) => (
+                              <button
+                                key={color}
+                                className={`cover-color ${doc.accent === color ? 'active' : ''}`}
+                                style={{ background: color }}
+                                onClick={(e) => { e.stopPropagation(); onUpdateDoc(doc.id, { accent: color }); }}
+                                title="Cover colour"
+                                aria-label="Cover colour"
+                              />
+                            ))}
+                          </div>
+                          <span className="field-label cover-style-label">Cover style</span>
+                          <div className="cover-styles">
+                            {COVER_STYLES.map(([id, label]) => (
+                              <button
+                                key={id}
+                                className={`cover-style-chip ${(doc.coverStyle ?? 'classic') === id ? 'active' : ''}`}
+                                onClick={(e) => { e.stopPropagation(); onUpdateDoc(doc.id, { coverStyle: id }); }}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                          <span className="field-label cover-style-label">Cover image</span>
+                          <div className="cover-image-actions">
+                            <button
+                              className="cover-style-chip"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setCoverUploadFor(doc.id);
+                                coverFileRef.current?.click();
+                              }}
+                            >
+                              <Upload size={11} /> Upload
+                            </button>
+                            {doc.coverImage && (
+                              <button
+                                className="cover-style-chip"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void deleteImageToken(doc.coverImage!);
+                                  onUpdateDoc(doc.id, { coverImage: undefined });
+                                }}
+                              >
+                                <Trash2 size={11} /> Remove
+                              </button>
+                            )}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -320,6 +422,17 @@ export function Library({
           </div>
         </div>
       )}
+
+      <input
+        ref={coverFileRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          void uploadCover(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
     </div>
   );
 }

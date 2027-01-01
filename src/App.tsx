@@ -14,6 +14,7 @@ import {
 import type { Bookmark as BookmarkType, DocMeta, Highlight, ImportInput, Note, Settings } from './types';
 import { ACCENTS, DEFAULT_SETTINGS, THEMES } from './types';
 import { deleteFile, formatDate, saveFile, uid, usePersistentState } from './lib/storage';
+import { deleteImageToken } from './lib/noteImages';
 import { SAMPLE_DOCS } from './lib/sampleDocs';
 import { charsPerPageFor, cleanHighlightArtifacts, getExcerpt, paginateText } from './lib/text';
 import { loadPdf } from './lib/pdf';
@@ -174,6 +175,7 @@ export default function App() {
       const doc = docs.find((d) => d.id === id);
       if (!doc || !window.confirm(`Remove “${doc.title}” from your library?`)) return;
       await deleteFile(id).catch(() => undefined);
+      if (doc.coverImage) void deleteImageToken(doc.coverImage);
       setDocs((prev) => prev.filter((d) => d.id !== id));
       setBookmarks((prev) => prev.filter((b) => b.docId !== id));
       setHighlights((prev) => prev.filter((h) => h.docId !== id));
@@ -338,6 +340,7 @@ export default function App() {
             onDelete={deleteDoc}
             onTogglePin={togglePin}
             onToggleArchive={toggleArchive}
+            onUpdateDoc={updateDoc}
             onChangeSettings={updateSettings}
           />
         )}

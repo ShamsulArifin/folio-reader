@@ -37,6 +37,9 @@ export interface DocMeta {
   pinned: boolean;
   archived: boolean;
   accent: string;
+  coverStyle?: 'classic' | 'stripes' | 'dots' | 'grid' | 'frame';
+  /** Token URL (folio-img:…) of an uploaded cover picture, if any. */
+  coverImage?: string;
   excerpt?: string;
 }
 
@@ -128,3 +131,9 @@ export const THEMES: { id: ThemeId; name: string; swatch: string }[] = [
 ];
 
 export const ACCENTS = ['#3f4b44', '#7a5c3e', '#4a5568', '#6b4f5d', '#3c5a63', '#6a5b3a'];
+
+/** Palette offered when changing a document's cover colour. */
+export const COVER_COLORS = [
+  '#3f4b44', '#7a5c3e', '#4a5568', '#6b4f5d', '#3c5a63',
+  '#6a5b3a', '#85503f', '#54622f', '#6d5a76', '#2e3a4a',
+];

@@ -83,6 +83,12 @@ export function resolveNoteImages(root: HTMLElement): void {
   root.querySelectorAll('img').forEach((img) => hydrateImage(img as HTMLImageElement));
 }
 
+/** Remove a stored blob for one token URL (note images and doc covers). */
+export async function deleteImageToken(token: string): Promise<void> {
+  if (!token.startsWith(TOKEN_PREFIX)) return;
+  await deleteFile(storeKeyFromToken(token)).catch(() => undefined);
+}
+
 /** IDs of images referenced by a note's HTML content. */
 export function noteImageIds(html: string): string[] {
   const ids: string[] = [];
