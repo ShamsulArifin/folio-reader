@@ -28,7 +28,7 @@ import {
   Underline,
   Undo2,
 } from 'lucide-react';
-import type { NoteFontId } from '../types';
+import type { NoteFontId, NotePageStyle } from '../types';
 import { noteContentToHtml } from '../lib/text';
 import { resolveNoteImages, storeNoteImageFile } from '../lib/noteImages';
 
@@ -43,13 +43,14 @@ interface Props {
   value: string;
   onChange: (html: string) => void;
   font?: NoteFontId;
+  pageStyle?: NotePageStyle;
   readOnly?: boolean;
   compact?: boolean;
   onToast?: (message: string) => void;
   placeholder?: string;
 }
 
-export function NoteEditor({ value, onChange, font, readOnly = false, compact = false, onToast, placeholder }: Props) {
+export function NoteEditor({ value, onChange, font, pageStyle, readOnly = false, compact = false, onToast, placeholder }: Props) {
   const [initialHtml] = useState(() => noteContentToHtml(value));
   const lastHtml = useRef(initialHtml);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -256,7 +257,7 @@ export function NoteEditor({ value, onChange, font, readOnly = false, compact = 
       <div className="note-editor-scroll">
         <EditorContent
           editor={editor}
-          className={`note-editor note-font-${font ?? 'default'} ${compact ? 'compact' : ''}`}
+          className={`note-editor note-paper-${pageStyle ?? 'lined'} note-font-${font ?? 'default'} ${compact ? 'compact' : ''}`}
         />
       </div>
     </div>

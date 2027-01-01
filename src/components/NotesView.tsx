@@ -18,6 +18,7 @@ import { formatDate, uid } from '../lib/storage';
 import { noteExcerpt } from '../lib/text';
 import { deleteNoteImages } from '../lib/noteImages';
 import { NoteFontPicker } from './NoteFontPicker';
+import { NotePageStylePicker } from './NotePageStylePicker';
 import { NoteEditor } from './NoteEditor';
 import { NoteCanvas } from './NoteCanvas';
 
@@ -187,6 +188,13 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
                 </div>
                 <div className="note-editor-actions">
                   {mode === 'write' && (
+                    <NotePageStylePicker
+                      value={selected.pageStyle}
+                      onChange={(pageStyle) => update({ pageStyle })}
+                      compact
+                    />
+                  )}
+                  {mode === 'write' && (
                     <NoteFontPicker
                       value={selected.font}
                       onChange={(font) => update({ font })}
@@ -239,6 +247,7 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
                   value={selected.content}
                   onChange={(content) => update({ content })}
                   font={selected.font}
+                  pageStyle={selected.pageStyle}
                   readOnly={preview}
                   onToast={onToast}
                 />

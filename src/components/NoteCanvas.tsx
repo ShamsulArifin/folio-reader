@@ -36,7 +36,10 @@ interface DragState {
   snapshot: CanvasObject[];
   originals: Map<string, CanvasObject>;
   handle?: Handle;
-  activeId?: string;
+  /* Bounds of the selection at gesture start; resize/rotate are computed
+     against this box so every selected object scales together. */
+  startBounds?: Bounds;
+  startAngle?: number;
 }
 
 function starPoints(w: number, h: number): string {
@@ -269,7 +272,7 @@ export function NoteCanvas({ objects, onChange }: Props) {
     const obj = makeObject(tool, p, p);
     draftRef.current = obj;
     setDraft(obj);
-    dragRef.current = { mode: 'draw', start: p, snapshot: items, originals: new Map(), activeId: obj.id };
+    dragRef.current = { mode: 'draw', start: p, snapshot: items, originals: new Map() };
   };
 
   const move = (e: ReactPointerEvent<SVGSVGElement>) => {
@@ -332,41 +335,59 @@ export function NoteCanvas({ objects, onChange }: Props) {
       itemsRef.current = next;
       setItems(next);
     } else if (drag.mode === 'rotate') {
-      const original = drag.originals.get(drag.activeId!);
-      if (!original) return;
-      const cx = original.x + original.w / 2;
-      const cy = original.y + original.h / 2;
+      const sb = drag.startBounds;
+      if (!sb) return;
+      const cx = sb.x + sb.w / 2;
+      const cy = sb.y + sb.h / 2;
       let angle = (Math.atan2(p.y - cy, p.x - cx) * 180) / Math.PI + 90;
       if (e.shiftKey) angle = Math.round(angle / 15) * 15;
-      const next = itemsRef.current.map((obj) => obj.id === original.id ? { ...obj, rotation: angle } : obj);
+      /* Rotate relative to the grip's starting angle so an object that was
+         already rotated keeps its original orientation in the result. */
+      const delta = angle - (drag.startAngle ?? angle);
+      const next = itemsRef.current.map((obj) => {
+        const original = drag.originals.get(obj.id);
+        return original ? { ...obj, rotation: original.rotation + delta } : obj;
+      });
       itemsRef.current = next;
       setItems(next);
     } else if (drag.mode === 'resize') {
       const handle = drag.handle!;
-      const original = drag.originals.get(drag.activeId!);
-      if (!original) return;
-      /* Convert the screen-space drag into the object's rotated local space. */
-      const rad = (-original.rotation * Math.PI) / 180;
+      const sb = drag.startBounds;
+      if (!sb) return;
+      /* With a single selected object, map pointer movement into that
+         object's rotated space so its own handles track the pointer. */
+      const single = drag.originals.size === 1 ? [...drag.originals.values()][0] : null;
+      const rad = single ? (-single.rotation * Math.PI) / 180 : 0;
       const ldx = dx * Math.cos(rad) - dy * Math.sin(rad);
       const ldy = dx * Math.sin(rad) + dy * Math.cos(rad);
-      let { x, y, w, h } = original;
-      if (handle.includes('e')) w = Math.max(10, original.w + ldx);
-      if (handle.includes('w')) { x = original.x + ldx; w = Math.max(10, original.w - ldx); }
-      if (handle.includes('s')) h = Math.max(10, original.h + ldy);
-      if (handle.includes('n')) { y = original.y + ldy; h = Math.max(10, original.h - ldy); }
-      const sx = w / Math.max(1, original.w);
-      const sy = h / Math.max(1, original.h);
+      let bx = sb.x;
+      let by = sb.y;
+      let bw = sb.w;
+      let bh = sb.h;
+      if (handle.includes('e')) bw = Math.max(10, sb.w + ldx);
+      if (handle.includes('w')) { bx = sb.x + ldx; bw = Math.max(10, sb.w - ldx); }
+      if (handle.includes('s')) bh = Math.max(10, sb.h + ldy);
+      if (handle.includes('n')) { by = sb.y + ldy; bh = Math.max(10, sb.h - ldy); }
+      const sx = bw / Math.max(1, sb.w);
+      const sy = bh / Math.max(1, sb.h);
       /* Stroke weight must grow with the object, or resized drawings look
          thinner than what was originally drawn. */
       const strokeFactor = (Math.abs(sx) + Math.abs(sy)) / 2;
+      /* Affine map from the old selection box to the new one: every selected
+         object — not just one — scales and slides with the dragged handle. */
       const next = itemsRef.current.map((obj) => {
-        if (obj.id !== original.id) return obj;
+        const original = drag.originals.get(obj.id);
+        if (!original) return obj;
         return {
-          ...obj, x, y, w, h,
-          strokeWidth: obj.type === 'text'
-            ? obj.strokeWidth
-            : Math.max(1, +(obj.strokeWidth * strokeFactor).toFixed(2)),
-          points: obj.points?.map((q) => ({ x: q.x * sx, y: q.y * sy })),
+          ...obj,
+          x: bx + (original.x - sb.x) * sx,
+          y: by + (original.y - sb.y) * sy,
+          w: Math.max(1, original.w * sx),
+          h: Math.max(1, original.h * sy),
+          strokeWidth: original.type === 'text'
+            ? original.strokeWidth
+            : Math.max(1, +(original.strokeWidth * strokeFactor).toFixed(2)),
+          points: original.points?.map((q) => ({ x: q.x * sx, y: q.y * sy })),
         };
       });
       itemsRef.current = next;
@@ -411,14 +432,23 @@ export function NoteCanvas({ objects, onChange }: Props) {
   const startTransform = (e: ReactPointerEvent, mode: 'resize' | 'rotate', handle?: Handle) => {
     e.stopPropagation();
     try { svgRef.current?.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    const target = selected.length === 1 ? items.find((o) => o.id === selected[0]) : null;
+    /* Capture every selected object, not just a lone one: resize handles are
+       drawn around the whole selection and must scale the whole selection. */
+    const targets = items.filter((o) => selected.includes(o.id));
+    if (!targets.length) return;
+    const sb = boundsOf(targets);
+    if (!sb) return;
+    const p = toSvg(e);
     dragRef.current = {
       mode,
-      start: toSvg(e),
+      start: p,
       snapshot: items,
-      originals: new Map(target ? [[target.id, { ...target }]] : []),
+      originals: new Map(targets.map((o) => [o.id, { ...o }])),
       handle,
-      activeId: target?.id,
+      startBounds: sb,
+      startAngle: mode === 'rotate'
+        ? (Math.atan2(p.y - (sb.y + sb.h / 2), p.x - (sb.x + sb.w / 2)) * 180) / Math.PI + 90
+        : undefined,
     };
   };
 

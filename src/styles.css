@@ -478,6 +478,15 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 20px; }
 .note-editor .tiptap {
   flex: 1; outline: 0; min-height: 160px; padding: 2px 2px 48px;
   font-family: Georgia, serif; font-size: 16px; line-height: 1.8; color: var(--text);
+  /* Page-style pattern tokens. Line colour derives from the theme text
+     colour, so patterns stay legible on light and dark themes alike. */
+  --rule-color: color-mix(in srgb, var(--text) 24%, transparent);
+  --cue-color: color-mix(in srgb, var(--accent) 55%, var(--text) 45%);
+  --rule-gap: calc(var(--note-line-height, 1.8) * 1em);
+  --rule-offset: 0.9em;
+  --cell: 22px;
+  --cornell-margin: 84px;
+  --cornell-split: 26%;
 }
 .note-editor .tiptap p { margin: 0 0 0.7em; }
 .note-editor .tiptap h1 { font-size: 26px; font-weight: 500; margin: 1em 0 0.35em; }
@@ -502,6 +511,66 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 20px; }
 .note-editor.readonly .tiptap { padding-bottom: 24px; }
 .inline-note-editor .note-editor-surface { min-height: 110px; margin-top: 8px; }
 .inline-note-editor .note-editor .tiptap { font-size: 13px; line-height: 1.6; min-height: 90px; padding-bottom: 18px; }
+
+/* ---------- note page styles ----------
+   Patterns are painted on the editable surface itself, so they show in
+   Write mode, Preview (read-only) and the reader's inline note editor.
+   The same classes render miniature swatches in the page-style picker. */
+.page-style-thumb,
+.note-editor .tiptap {
+  --rule-color: color-mix(in srgb, var(--text) 24%, transparent);
+  --cue-color: color-mix(in srgb, var(--accent) 55%, var(--text) 45%);
+}
+.note-paper-lined .tiptap,
+.page-style-thumb.page-paper-lined {
+  background-image: repeating-linear-gradient(to bottom, var(--rule-color) 0 1px, transparent 1px var(--rule-gap));
+  background-position: 0 var(--rule-offset, 0px);
+}
+.note-paper-grid .tiptap,
+.page-style-thumb.page-paper-grid {
+  background-image:
+    repeating-linear-gradient(to bottom, var(--rule-color) 0 1px, transparent 1px var(--cell)),
+    repeating-linear-gradient(to right, var(--rule-color) 0 1px, transparent 1px var(--cell));
+}
+.note-paper-dots .tiptap,
+.page-style-thumb.page-paper-dots {
+  background-image: radial-gradient(circle, var(--rule-color) 1.1px, transparent 1.5px);
+  background-size: var(--cell) var(--cell);
+}
+.note-paper-cornell .tiptap,
+.page-style-thumb.page-paper-cornell {
+  background-image:
+    repeating-linear-gradient(to bottom, var(--rule-color) 0 1px, transparent 1px var(--rule-gap)),
+    linear-gradient(to right, transparent 0 var(--cornell-margin), var(--cue-color) var(--cornell-margin) calc(var(--cornell-margin) + 1px), transparent calc(var(--cornell-margin) + 1px)),
+    linear-gradient(to bottom, transparent 0 var(--cornell-split), var(--cue-color) var(--cornell-split) calc(var(--cornell-split) + 1px), transparent calc(var(--cornell-split) + 1px));
+  background-position: 0 var(--rule-offset, 0px);
+}
+.note-paper-isometric .tiptap,
+.page-style-thumb.page-paper-isometric {
+  background-image:
+    repeating-linear-gradient(30deg, var(--rule-color) 0 1px, transparent 1px var(--cell)),
+    repeating-linear-gradient(150deg, var(--rule-color) 0 1px, transparent 1px var(--cell)),
+    repeating-linear-gradient(90deg, var(--rule-color) 0 1px, transparent 1px var(--cell));
+}
+.page-style-anchor { display: inline-flex; }
+.page-style-popover { top: 34px; right: 0; width: 250px; }
+.page-style-options { display: flex; flex-direction: column; gap: 2px; }
+.page-style-option {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  border: 1px solid transparent; background: transparent; border-radius: 7px;
+  padding: 6px 8px; text-align: left; color: var(--accent);
+}
+.page-style-option:hover { background: var(--surface-2); }
+.page-style-option.active { border-color: var(--accent); background: var(--accent-soft); }
+.page-style-thumb {
+  flex: 0 0 auto; width: 46px; height: 34px;
+  border: 1px solid var(--border); border-radius: 4px; background-color: var(--paper);
+  --rule-gap: 8px; --cell: 10px; --rule-offset: 0px;
+  --cornell-margin: 12px; --cornell-split: 38%;
+}
+.page-style-meta { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; }
+.page-style-meta strong { font-size: 11px; color: var(--text); }
+.page-style-meta small { font-size: 10px; color: var(--muted); }
 .markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4 { font-family: Georgia, serif; font-weight: 500; margin: 1.1em 0 0.4em; }
 .markdown-body h1 { font-size: 26px; } .markdown-body h2 { font-size: 22px; } .markdown-body h3 { font-size: 18px; }
 .markdown-body p, .markdown-body li { font-family: Georgia, serif; font-size: 16px; line-height: 1.75; }

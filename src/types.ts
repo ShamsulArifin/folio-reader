@@ -5,6 +5,7 @@ export type ViewMode = 'single' | 'scroll';
 export type ToolId = 'pan' | 'highlight' | 'note';
 export type HighlightColor = 'yellow' | 'green' | 'pink' | 'blue';
 export type NoteFontId = 'default' | 'caveat' | 'patrick' | 'kalam' | 'flower' | 'architects' | 'reenie';
+export type NotePageStyle = 'blank' | 'lined' | 'grid' | 'dots' | 'cornell' | 'isometric';
 
 export interface Settings {
   theme: ThemeId;
@@ -55,6 +56,7 @@ export interface Note {
   title: string;
   content: string;
   font?: NoteFontId;
+  pageStyle?: NotePageStyle;
   canvas?: CanvasObject[];
   tags: string[];
   pinned: boolean;

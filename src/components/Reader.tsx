@@ -42,6 +42,7 @@ import { PdfPage } from './PdfPage';
 import { AnnotationLayer, type Rect } from './AnnotationLayer';
 import { ThemePanel } from './ThemePanel';
 import { NoteFontPicker } from './NoteFontPicker';
+import { NotePageStylePicker } from './NotePageStylePicker';
 import { NoteEditor } from './NoteEditor';
 import { applyTextHighlights, clearTextHighlights, selectionOffsets } from '../lib/highlights';
 import { EInkLoading, EInkRefresh } from './EInkRefresh';
@@ -907,6 +908,11 @@ export function Reader(props: Props) {
                       onChange={(font) => updateNote(editNote.id, { font })}
                       compact
                     />
+                    <NotePageStylePicker
+                      value={editNote.pageStyle}
+                      onChange={(pageStyle) => updateNote(editNote.id, { pageStyle })}
+                      compact
+                    />
                     <button
                       className={`icon-btn tiny ${editNote.pinned ? 'active' : ''}`}
                       onClick={() => updateNote(editNote.id, { pinned: !editNote.pinned })}
@@ -932,6 +938,7 @@ export function Reader(props: Props) {
                     value={editNote.content}
                     onChange={(content) => updateNote(editNote.id, { content })}
                     font={editNote.font}
+                    pageStyle={editNote.pageStyle}
                     compact
                     onToast={onToast}
                     placeholder="Write a thought…"
