@@ -8,6 +8,7 @@ import {
   ChevronsLeft,
   Eraser,
   ChevronsRight,
+  FileDown,
   Highlighter,
   List,
   Loader2,
@@ -38,6 +39,7 @@ import { getFile, uid } from '../lib/storage';
 import { charsPerPageFor, getHeadings, noteExcerpt, paginateText, renderInline, searchPages, type Heading } from '../lib/text';
 import { loadPdf, searchPdf, type PdfDocument } from '../lib/pdf';
 import { deleteNoteImages } from '../lib/noteImages';
+import { exportNotesToPdf } from '../lib/noteExport';
 import { PdfPage } from './PdfPage';
 import { AnnotationLayer, type Rect } from './AnnotationLayer';
 import { ThemePanel } from './ThemePanel';
@@ -903,6 +905,18 @@ export function Reader(props: Props) {
                         <PenTool size={14} />
                       </button>
                     )}
+                    <button
+                      className="icon-btn tiny"
+                      onClick={() => {
+                        onToast('Preparing note for PDF…');
+                        void exportNotesToPdf([editNote])
+                          .then(() => onToast('Print dialog opened — choose “Save as PDF”'))
+                          .catch(() => onToast('Could not export this note as PDF'));
+                      }}
+                      title="Export note as PDF"
+                    >
+                      <FileDown size={14} />
+                    </button>
                     <NoteFontPicker
                       value={editNote.font}
                       onChange={(font) => updateNote(editNote.id, { font })}

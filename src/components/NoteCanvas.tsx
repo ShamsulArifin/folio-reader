@@ -93,6 +93,14 @@ function pointsToString(points: CanvasPoint[]): string {
   return points.map((p) => `${p.x},${p.y}`).join(' ');
 }
 
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 function shapeElement(obj: CanvasObject, key: string, palette: string[], opacity = 1) {
   const common = {
     fill: 'none',
@@ -195,6 +203,56 @@ function eraserHit(obj: CanvasObject, p: CanvasPoint): boolean {
 }
 
 interface Bounds { x: number; y: number; w: number; h: number }
+
+/** Static markup twin of shapeElement() for PDF export — no interactivity,
+    same geometry, token colours resolved against the current theme. */
+function canvasObjectMarkup(obj: CanvasObject, palette: string[]): string {
+  const color = resolveColor(obj.color, palette);
+  const common = `fill="none" stroke="${color}" stroke-width="${obj.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"`;
+  let inner = '';
+  switch (obj.type) {
+    case 'rect':
+      inner = `<rect x="0" y="0" width="${obj.w}" height="${obj.h}" ${common}/>`;
+      break;
+    case 'ellipse':
+      inner = `<ellipse cx="${obj.w / 2}" cy="${obj.h / 2}" rx="${obj.w / 2}" ry="${obj.h / 2}" ${common}/>`;
+      break;
+    case 'triangle':
+      inner = `<polygon points="${obj.w / 2},0 ${obj.w},${obj.h} 0,${obj.h}" ${common}/>`;
+      break;
+    case 'star':
+      inner = `<polygon points="${starPoints(obj.w, obj.h)}" ${common}/>`;
+      break;
+    case 'text':
+      inner = `<text x="0" y="${Math.max(obj.h * 0.82, 12)}" font-size="${obj.h}" fill="${color}">${escapeXml(obj.text ?? '')}</text>`;
+      break;
+    case 'pen':
+    case 'line':
+    case 'arrow': {
+      const points = obj.points ?? [];
+      inner = `<polyline points="${pointsToString(points)}" ${common}/>`;
+      if (obj.type === 'arrow' && points.length >= 2) {
+        const last = points[points.length - 1];
+        const prev = points[points.length - 2];
+        const angle = Math.atan2(last.y - prev.y, last.x - prev.x);
+        const size = 12 + obj.strokeWidth * 2;
+        inner += `<line x1="${last.x}" y1="${last.y}" x2="${last.x - size * Math.cos(angle - 0.5)}" y2="${last.y - size * Math.sin(angle - 0.5)}" ${common}/>`;
+        inner += `<line x1="${last.x}" y1="${last.y}" x2="${last.x - size * Math.cos(angle + 0.5)}" y2="${last.y - size * Math.sin(angle + 0.5)}" ${common}/>`;
+      }
+      break;
+    }
+    default:
+      inner = '';
+  }
+  return `<g transform="translate(${obj.x} ${obj.y}) rotate(${obj.rotation} ${obj.w / 2} ${obj.h / 2})">${inner}</g>`;
+}
+
+/** Serialize a note's drawing layer as standalone SVG for embedding in exports. */
+export function renderCanvasSvg(objects: CanvasObject[]): string {
+  const palette = readPalette();
+  const body = objects.map((obj) => canvasObjectMarkup(obj, palette)).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VB_W} ${VB_H}" role="img" aria-label="Note drawing">${body}</svg>`;
+}
 
 function boundsOf(objects: CanvasObject[]): Bounds | null {
   if (!objects.length) return null;

@@ -4,6 +4,7 @@ import {
   BookOpen,
   Clock3,
   Eye,
+  FileDown,
   FilePlus2,
   Pencil,
   PenTool,
@@ -17,6 +18,7 @@ import type { DocMeta, Note } from '../types';
 import { formatDate, uid } from '../lib/storage';
 import { noteExcerpt } from '../lib/text';
 import { deleteNoteImages } from '../lib/noteImages';
+import { exportNotesToPdf } from '../lib/noteExport';
 import { NoteFontPicker } from './NoteFontPicker';
 import { NotePageStylePicker } from './NotePageStylePicker';
 import { NoteEditor } from './NoteEditor';
@@ -93,6 +95,24 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
     onToast('Note deleted');
   };
 
+  /* Export the open note, or every note when none is selected. The browser's
+     print dialog produces the PDF file (destination "Save as PDF"). */
+  const exportPdf = async () => {
+    const list = selected ? [selected] : notes;
+    if (!list.length) {
+      onToast('No notes to export yet');
+      return;
+    }
+    onToast(`Preparing ${list.length === 1 ? 'note' : `${list.length} notes`} for PDF…`);
+    try {
+      await exportNotesToPdf(list);
+      onToast('Print dialog opened — choose “Save as PDF”');
+    } catch (e) {
+      console.error(e);
+      onToast('Could not export this note as PDF');
+    }
+  };
+
   const linkedDoc = selected?.docId ? docs.find((d) => d.id === selected.docId) : undefined;
 
   return (
@@ -103,6 +123,9 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
           <p className="page-sub">Loose thoughts, margin annotations, and everything in between</p>
         </div>
         <div className="head-actions">
+          <button className="btn subtle" onClick={() => void exportPdf()} disabled={!notes.length}>
+            <FileDown size={16} /> Export PDF
+          </button>
           <button className="btn primary" onClick={createNote}>
             <FilePlus2 size={16} /> New note
           </button>
