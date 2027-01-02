@@ -478,6 +478,20 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 20px; }
 .doc-cover.has-image .cover-foot { text-shadow: 0 1px 5px rgba(0, 0, 0, 0.6); }
 .cover-image-actions { display: flex; gap: 6px; }
 .cover-style-chip { display: inline-flex; align-items: center; gap: 4px; }
+
+/* ─── shared swatch row with custom-colour slot ─────────────────── */
+.swatch-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.custom-color-slot {
+  position: relative; cursor: pointer; display: grid; place-items: center;
+  border: 1px dashed var(--border); background: var(--surface-2) !important;
+}
+.custom-color-slot input[type='color'] {
+  position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0;
+}
+.custom-color-plus { font-size: 14px; color: var(--muted); line-height: 1; pointer-events: none; }
+
+/* Note-shelf excerpt in list view */
+.note-shelf-excerpt { color: var(--muted); font-size: 11px; margin: 4px 0 0; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cover-colors { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .cover-color { height: 24px; border-radius: 6px; border: 1px solid var(--border); padding: 0; }
 .cover-color.active { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -510,53 +524,8 @@ input[type='range'] { width: 100%; accent-color: var(--accent); height: 20px; }
 /* ---------- notes ---------- */
 /* ---------- notes view — shelf layout ---------- */
 .notes-view { height: 100%; display: flex; flex-direction: column; }
-.notes-workspace { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--border-soft); }
-.notes-list-pane {
-  width: 340px; flex: 0 0 340px; border-right: 1px solid var(--border);
-  display: flex; flex-direction: column; background: var(--surface); overflow: hidden;
-}
-.notes-list-tools { padding: 14px; border-bottom: 1px solid var(--border-soft); display: flex; flex-direction: column; gap: 10px; }
-.notes-shelf-controls { display: flex; align-items: center; gap: 8px; }
-.notes-sort-select {
-  flex: 1; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2);
-  padding: 5px 9px; font-size: 11px; color: var(--text-soft); outline: 0;
-}
-.notes-collection { flex: 1; overflow-y: auto; padding: 14px; }
-.notes-collection.grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 14px;
-}
-.notes-collection.list { display: flex; flex-direction: column; gap: 10px; }
-.note-card { cursor: pointer; outline: 0; border: 0; background: transparent; text-align: left; padding: 0; width: 100%; }
-.note-card:focus-visible .note-cover { outline: 2px solid var(--accent); outline-offset: 3px; }
-.notes-collection.grid .note-card { display: flex; flex-direction: column; }
-.notes-collection.grid .note-card-excerpt,
-.notes-collection.grid .note-card-date { display: none; }
-.notes-collection.grid .note-card-info { padding: 7px 2px 0; }
-.notes-collection.list .note-card {
-  display: flex; gap: 14px; padding: 10px;
-  border: 1px solid var(--border-soft); border-radius: 10px; background: var(--surface);
-}
-.notes-collection.list .note-cover { width: 62px; flex: 0 0 62px; }
-.notes-collection.list .note-card-info { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
-.note-card.active .note-cover { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px 8px 8px 3px; }
-.note-card-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; }
-.note-card-title-row h4 { font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
-.note-card-excerpt { color: var(--text-soft); font-size: 11px; line-height: 1.45; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.note-card-date { font-size: 10px; color: var(--muted); display: inline-flex; align-items: center; gap: 3px; }
-.notes-empty { text-align: center; color: var(--muted); padding: 60px 20px; display: flex; flex-direction: column; align-items: center; gap: 12px; font-size: 12px; }
-
-/* Note cover — same geometry as doc-cover */
-.note-cover {
-  position: relative; aspect-ratio: 0.72; border-radius: 3px 8px 8px 3px;
-  background: var(--accent, #3f4b44); color: #f7f5ef; overflow: hidden;
-  box-shadow: var(--shadow); border-left: 5px solid rgba(0, 0, 0, 0.22);
-  display: flex; flex-direction: column; justify-content: flex-end;
-  padding: 14px 11px 9px; transition: transform 0.16s ease, box-shadow 0.16s ease;
-}
-.note-card:hover .note-cover { transform: translateY(-3px); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.18); }
-.note-cover .cover-text h3 { font-size: clamp(12px, 1.1vw, 17px); margin: 5px 0 4px; }
-.note-cover .cover-kicker { font-size: 7px; }
-.note-cover .cover-foot { font-size: 8px; margin-top: 10px; }
+.notes-editor-view { overflow: hidden; }
+.notes-view .note-editor-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--surface); padding: 24px 32px; overflow-y: auto; }
 
 /* ---------- cover editor modal ---------- */
 .modal-backdrop {

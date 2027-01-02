@@ -40,6 +40,9 @@ export interface DocMeta {
   coverStyle?: 'classic' | 'stripes' | 'dots' | 'grid' | 'frame';
   /** Token URL (folio-img:…) of an uploaded cover picture, if any. */
   coverImage?: string;
+  coverTitleFont?: string;
+  coverTitleColor?: string;
+  coverTitleSize?: number;
   excerpt?: string;
 }
 

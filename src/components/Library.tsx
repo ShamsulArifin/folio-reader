@@ -3,7 +3,6 @@ import {
   Archive,
   ArrowUpDown,
   Bookmark,
-  Check,
   FileText,
   Grid2X2,
   List,
@@ -19,10 +18,11 @@ import {
   X,
 } from 'lucide-react';
 import type { Bookmark as BookmarkType, DocMeta, Note, Settings } from '../types';
-import { COVER_COLORS } from '../types';
 import { formatBytes, formatDate } from '../lib/storage';
-import { deleteImageToken, resolveNoteImages, storeNoteImageFile } from '../lib/noteImages';
+import { resolveNoteImages } from '../lib/noteImages';
 import { ThemePanel } from './ThemePanel';
+import { CoverEditor, docToCoverTarget } from './CoverEditor';
+import type { CoverTarget } from './CoverEditor';
 
 interface Props {
   docs: DocMeta[];
@@ -70,11 +70,9 @@ export function Library({
   const [layout, setLayout] = useState<'grid' | 'list'>('grid');
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [coverFor, setCoverFor] = useState<string | null>(null);
-  const [coverUploadFor, setCoverUploadFor] = useState<string | null>(null);
   const [showPrefs, setShowPrefs] = useState(false);
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const coverFileRef = useRef<HTMLInputElement>(null);
   const libraryRef = useRef<HTMLDivElement>(null);
   const dragDepth = useRef(0);
 
@@ -111,15 +109,18 @@ export function Library({
     if (e.dataTransfer.files.length) onImport(e.dataTransfer.files);
   };
 
-  const uploadCover = async (file: File | undefined) => {
-    const docId = coverUploadFor;
-    setCoverUploadFor(null);
-    if (!file || !docId || !file.type.startsWith('image/')) return;
-    const token = await storeNoteImageFile(file);
-    const previous = docs.find((d) => d.id === docId)?.coverImage;
-    if (previous && previous !== token) void deleteImageToken(previous);
-    onUpdateDoc(docId, { coverImage: token });
+  const applyFromCoverTarget = (docId: string, patch: Partial<CoverTarget>) => {
+    const mapped: Partial<DocMeta> = {};
+    if ('coverColor' in patch) mapped.accent = patch.coverColor;
+    if ('coverStyle' in patch) mapped.coverStyle = patch.coverStyle;
+    if ('coverImage' in patch) mapped.coverImage = patch.coverImage;
+    if ('coverTitleFont' in patch) mapped.coverTitleFont = patch.coverTitleFont;
+    if ('coverTitleColor' in patch) mapped.coverTitleColor = patch.coverTitleColor;
+    if ('coverTitleSize' in patch) mapped.coverTitleSize = patch.coverTitleSize;
+    onUpdateDoc(docId, mapped);
   };
+
+  const coverDoc = coverFor ? docs.find((d) => d.id === coverFor) ?? null : null;
 
   return (
     <div
@@ -293,7 +294,11 @@ export function Library({
                   )}
                   <div className="cover-text">
                     <span className="cover-kicker">{doc.type === 'pdf' ? 'PDF DOCUMENT' : 'TEXT DOCUMENT'}</span>
-                    <h3>{doc.title}</h3>
+                    <h3 style={{
+                      fontFamily: doc.coverTitleFont ?? undefined,
+                      fontSize: doc.coverTitleSize ?? undefined,
+                      color: doc.coverTitleColor ?? undefined,
+                    }}>{doc.title}</h3>
                     <p>{doc.author ?? doc.fileName ?? 'Imported document'}</p>
                   </div>
                   <span className="cover-foot">{doc.pageCount} pages</span>
@@ -314,9 +319,7 @@ export function Library({
                       </button>
                       {menuFor === doc.id && (
                         <div className="popover card-menu" onPointerDown={(e) => e.stopPropagation()}>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); setMenuFor(null); setCoverFor(doc.id); }}
-                          >
+                          <button onClick={(e) => { e.stopPropagation(); setMenuFor(null); setCoverFor(doc.id); }}>
                             <Palette size={14} /> Change cover
                           </button>
                           <button onClick={(e) => { e.stopPropagation(); onTogglePin(doc.id); setMenuFor(null); }}>
@@ -325,69 +328,9 @@ export function Library({
                           <button onClick={(e) => { e.stopPropagation(); onToggleArchive(doc.id); setMenuFor(null); }}>
                             <Archive size={14} /> {doc.archived ? 'Restore' : 'Archive'}
                           </button>
-                          <button
-                            className="danger"
-                            onClick={(e) => { e.stopPropagation(); onDelete(doc.id); setMenuFor(null); }}
-                          >
+                          <button className="danger" onClick={(e) => { e.stopPropagation(); onDelete(doc.id); setMenuFor(null); }}>
                             <Trash2 size={14} /> Delete
                           </button>
-                        </div>
-                      )}
-                      {coverFor === doc.id && (
-                        <div className="popover card-menu cover-menu" onPointerDown={(e) => e.stopPropagation()}>
-                          <div className="popover-head">
-                            <span>Change cover</span>
-                            <button className="icon-btn tiny" onClick={() => setCoverFor(null)} aria-label="Close">×</button>
-                          </div>
-                          <div className="cover-colors">
-                            {COVER_COLORS.map((color) => (
-                              <button
-                                key={color}
-                                className={`cover-color ${doc.accent === color ? 'active' : ''}`}
-                                style={{ background: color }}
-                                onClick={(e) => { e.stopPropagation(); onUpdateDoc(doc.id, { accent: color }); }}
-                                title="Cover colour"
-                                aria-label="Cover colour"
-                              />
-                            ))}
-                          </div>
-                          <span className="field-label cover-style-label">Cover style</span>
-                          <div className="cover-styles">
-                            {COVER_STYLES.map(([id, label]) => (
-                              <button
-                                key={id}
-                                className={`cover-style-chip ${(doc.coverStyle ?? 'classic') === id ? 'active' : ''}`}
-                                onClick={(e) => { e.stopPropagation(); onUpdateDoc(doc.id, { coverStyle: id }); }}
-                              >
-                                {label}
-                              </button>
-                            ))}
-                          </div>
-                          <span className="field-label cover-style-label">Cover image</span>
-                          <div className="cover-image-actions">
-                            <button
-                              className="cover-style-chip"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setCoverUploadFor(doc.id);
-                                coverFileRef.current?.click();
-                              }}
-                            >
-                              <Upload size={11} /> Upload
-                            </button>
-                            {doc.coverImage && (
-                              <button
-                                className="cover-style-chip"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void deleteImageToken(doc.coverImage!);
-                                  onUpdateDoc(doc.id, { coverImage: undefined });
-                                }}
-                              >
-                                <Trash2 size={11} /> Remove
-                              </button>
-                            )}
-                          </div>
                         </div>
                       )}
                     </div>
@@ -423,16 +366,14 @@ export function Library({
         </div>
       )}
 
-      <input
-        ref={coverFileRef}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(e) => {
-          void uploadCover(e.target.files?.[0]);
-          e.target.value = '';
-        }}
-      />
+      {coverDoc && (
+        <CoverEditor
+          target={docToCoverTarget(coverDoc)}
+          heading="Change cover"
+          onUpdate={(patch) => applyFromCoverTarget(coverDoc.id, patch)}
+          onClose={() => setCoverFor(null)}
+        />
+      )}
     </div>
   );
 }
