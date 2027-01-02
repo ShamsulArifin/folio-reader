@@ -8,6 +8,8 @@ import {
   LibraryBig,
   Moon,
   NotebookPen,
+  PanelLeftClose,
+  PanelLeftOpen,
   Sun,
   X,
 } from 'lucide-react';
@@ -43,6 +45,7 @@ export default function App() {
   const [notesTarget, setNotesTarget] = useState<string | undefined>(undefined);
   const [mobileAppearanceOpen, setMobileAppearanceOpen] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [sidebarCollapsed, setSidebarCollapsed] = usePersistentState('folio.sidebarCollapsed', false);
 
   /* Repair notes saved before stray ==== highlight artifacts were prevented. */
   useEffect(() => {
@@ -231,7 +234,17 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <nav className="sidebar">
+      <nav className={`sidebar${sidebarCollapsed ? ' collapsed' : ''}`}>
+        <button
+          className="sidebar-collapse-btn"
+          onClick={() => setSidebarCollapsed((v) => !v)}
+          title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {sidebarCollapsed
+            ? <PanelLeftOpen size={15} />
+            : <PanelLeftClose size={15} />}
+        </button>
         <div className="brand">
           <div className="brand-mark"><BookOpen size={20} strokeWidth={1.6} /></div>
           <div className="brand-text">
