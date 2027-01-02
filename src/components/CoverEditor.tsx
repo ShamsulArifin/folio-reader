@@ -1,10 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Trash2, Upload, X } from 'lucide-react';
 import type { DocMeta, Note } from '../types';
 import { storeNoteImageFile, resolveNoteImages, deleteImageToken } from '../lib/noteImages';
-
-/* Shared cover-customisation modal used by both Library (DocMeta) and Notes (Note).
-   Callers pass a CoverTarget which is a subset of fields common to both types. */
 
 export interface CoverTarget {
   title: string;
@@ -22,21 +19,52 @@ export interface CoverTarget {
 export interface CoverEditorProps {
   target: CoverTarget;
   heading: string;
-  /** Called with only the changed fields; merge into your state externally. */
   onUpdate: (patch: Partial<CoverTarget>) => void;
   onClose: () => void;
 }
 
-/* ─── colour palettes ─────────────────────────────────────────────────── */
-const COVER_COLORS = [
-  '#3f4b44', '#7a5c3e', '#4a5568', '#6b4f5d', '#3c5a63',
-  '#6a5b3a', '#85503f', '#54622f', '#6d5a76', '#2e3a4a',
+/* ─── palettes ────────────────────────────────────────────────────────── */
+
+const COVER_COLORS: { hex: string; name: string }[] = [
+  { hex: '#3f4b44', name: 'Forest' },
+  { hex: '#2e3a4a', name: 'Midnight' },
+  { hex: '#4a5568', name: 'Slate' },
+  { hex: '#3c5a63', name: 'Teal' },
+  { hex: '#54622f', name: 'Olive' },
+  { hex: '#7a5c3e', name: 'Caramel' },
+  { hex: '#6a5b3a', name: 'Khaki' },
+  { hex: '#85503f', name: 'Terracotta' },
+  { hex: '#6b4f5d', name: 'Mauve' },
+  { hex: '#6d5a76', name: 'Plum' },
+  { hex: '#1e2d2b', name: 'Deep teal' },
+  { hex: '#2c3060', name: 'Indigo' },
+  { hex: '#5c2d2d', name: 'Burgundy' },
+  { hex: '#4a3728', name: 'Espresso' },
+  { hex: '#2a3d2e', name: 'Bottle green' },
+  { hex: '#3d2c4a', name: 'Aubergine' },
+  { hex: '#4c4c4c', name: 'Charcoal' },
+  { hex: '#1a1a1a', name: 'Ink' },
 ];
 
-const TITLE_COLORS = [
-  '#f7f5ef', '#e8e4dc', '#ffffff',
-  '#ffd97d', '#a8d8a8', '#f7b2b2', '#a8c8f0',
-  '#252822', '#2e3a34', '#4a5568',
+const TITLE_COLORS: { hex: string; name: string }[] = [
+  { hex: '#f7f5ef', name: 'Cream' },
+  { hex: '#ffffff', name: 'White' },
+  { hex: '#e8e4dc', name: 'Linen' },
+  { hex: '#ffd97d', name: 'Amber' },
+  { hex: '#f7c59f', name: 'Peach' },
+  { hex: '#a8d8a8', name: 'Sage' },
+  { hex: '#a8c8f0', name: 'Sky' },
+  { hex: '#f7b2b2', name: 'Rose' },
+  { hex: '#d4b8e0', name: 'Lavender' },
+  { hex: '#b8d4c8', name: 'Mint' },
+  { hex: '#f0d080', name: 'Gold' },
+  { hex: '#c8e0b8', name: 'Pistachio' },
+  { hex: '#252822', name: 'Near black' },
+  { hex: '#2e3a34', name: 'Dark green' },
+  { hex: '#4a5568', name: 'Steel' },
+  { hex: '#7a6050', name: 'Mocha' },
+  { hex: '#5c4a7a', name: 'Violet' },
+  { hex: '#3a5a7c', name: 'Navy' },
 ];
 
 const COVER_STYLES: { id: NonNullable<CoverTarget['coverStyle']>; label: string }[] = [
@@ -55,49 +83,35 @@ const TITLE_FONTS = [
   { value: "'Indie Flower', cursive", label: 'Indie Flower' },
   { value: "'Architects Daughter', cursive", label: 'Architects' },
   { value: "'Reenie Beanie', cursive", label: 'Reenie Beanie' },
-  { value: 'ui-monospace, monospace', label: 'Monospace' },
+  { value: 'ui-monospace, monospace', label: 'Mono' },
 ];
 
-/* ─── small reusable ColorSwatch row ──────────────────────────────────── */
-interface SwatchRowProps {
-  colors: string[];
+/* ─── color card grid ─────────────────────────────────────────────────── */
+interface ColorGridProps {
+  colors: { hex: string; name: string }[];
   value: string;
-  onChange: (color: string) => void;
-  label: string;
+  onChange: (hex: string) => void;
 }
 
-function ColorSwatchRow({ colors, value, onChange, label }: SwatchRowProps) {
-  const customRef = useRef<HTMLInputElement>(null);
-  const isCustom = !colors.includes(value);
-
+function ColorGrid({ colors, value, onChange }: ColorGridProps) {
   return (
-    <div className="swatch-row">
-      {colors.map((c) => (
+    <div className="color-card-grid">
+      {colors.map(({ hex, name }) => (
         <button
-          key={c}
+          key={hex}
           type="button"
-          className={`cover-color${value === c ? ' active' : ''}`}
-          style={{ background: c }}
-          onClick={() => onChange(c)}
-          title={c}
-          aria-label={`${label} ${c}`}
-        />
+          className={`color-card${value.toLowerCase() === hex.toLowerCase() ? ' active' : ''}`}
+          style={{ background: hex }}
+          onClick={() => onChange(hex)}
+          title={name}
+          aria-label={name}
+          aria-pressed={value.toLowerCase() === hex.toLowerCase()}
+        >
+          {value.toLowerCase() === hex.toLowerCase() && (
+            <span className="color-card-check" aria-hidden="true" />
+          )}
+        </button>
       ))}
-      {/* Custom colour slot */}
-      <label
-        className={`cover-color custom-color-slot${isCustom ? ' active' : ''}`}
-        title="Custom colour"
-        style={{ background: isCustom ? value : undefined }}
-      >
-        {!isCustom && <span className="custom-color-plus">+</span>}
-        <input
-          ref={customRef}
-          type="color"
-          value={isCustom ? value : '#888888'}
-          onChange={(e) => onChange(e.target.value)}
-          aria-label={`Custom ${label}`}
-        />
-      </label>
     </div>
   );
 }
@@ -140,7 +154,7 @@ export function CoverEditor({ target, heading, onUpdate, onClose }: CoverEditorP
 
         <div className="cover-editor-body">
 
-          {/* ── Live preview ── */}
+          {/* Live preview */}
           <div className="cover-editor-preview">
             <div
               ref={previewRef}
@@ -163,16 +177,15 @@ export function CoverEditor({ target, heading, onUpdate, onClose }: CoverEditorP
             </div>
           </div>
 
-          {/* ── Controls ── */}
+          {/* Controls */}
           <div className="cover-editor-controls">
 
             <section className="cover-section">
               <h3>Cover colour</h3>
-              <ColorSwatchRow
+              <ColorGrid
                 colors={COVER_COLORS}
                 value={color}
                 onChange={(c) => onUpdate({ coverColor: c })}
-                label="cover colour"
               />
             </section>
 
@@ -195,8 +208,12 @@ export function CoverEditor({ target, heading, onUpdate, onClose }: CoverEditorP
             <section className="cover-section">
               <h3>Cover image</h3>
               <div className="cover-image-actions">
-                <button type="button" className="cover-style-chip" onClick={() => fileRef.current?.click()}>
-                  <Upload size={11} /> Upload
+                <button
+                  type="button"
+                  className="cover-style-chip"
+                  onClick={() => fileRef.current?.click()}
+                >
+                  <Upload size={11} /> Upload photo
                 </button>
                 {target.coverImage && (
                   <button type="button" className="cover-style-chip" onClick={removeImage}>
@@ -214,33 +231,45 @@ export function CoverEditor({ target, heading, onUpdate, onClose }: CoverEditorP
             </section>
 
             <section className="cover-section">
-              <h3>Title typography</h3>
-              <div className="cover-typo-grid">
-                <label className="cover-typo-label">
-                  Font
-                  <select value={titleFont} onChange={(e) => onUpdate({ coverTitleFont: e.target.value })}>
-                    {TITLE_FONTS.map((f) => (
-                      <option key={f.value} value={f.value} style={{ fontFamily: f.value }}>{f.label}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="cover-typo-label">
-                  Size&thinsp;<span className="field-value">{titleSize}px</span>
-                  <input
-                    type="range" min={14} max={36} value={titleSize}
-                    onChange={(e) => onUpdate({ coverTitleSize: Number(e.target.value) })}
-                  />
-                </label>
+              <h3>Title font</h3>
+              <div className="font-card-grid">
+                {TITLE_FONTS.map((f) => (
+                  <button
+                    key={f.value}
+                    type="button"
+                    className={`font-card${titleFont === f.value ? ' active' : ''}`}
+                    style={{ fontFamily: f.value }}
+                    onClick={() => onUpdate({ coverTitleFont: f.value })}
+                    title={f.label}
+                  >
+                    {f.label}
+                  </button>
+                ))}
               </div>
-              <div className="cover-section-sub">
-                <span className="field-label" style={{ display: 'block', marginBottom: 8 }}>Title colour</span>
-                <ColorSwatchRow
-                  colors={TITLE_COLORS}
-                  value={titleColor}
-                  onChange={(c) => onUpdate({ coverTitleColor: c })}
-                  label="title colour"
-                />
-              </div>
+            </section>
+
+            <section className="cover-section">
+              <h3>
+                Title size
+                <span className="field-value" style={{ marginLeft: 8 }}>{titleSize}px</span>
+              </h3>
+              <input
+                type="range"
+                min={14}
+                max={36}
+                value={titleSize}
+                onChange={(e) => onUpdate({ coverTitleSize: Number(e.target.value) })}
+                style={{ width: '100%' }}
+              />
+            </section>
+
+            <section className="cover-section">
+              <h3>Title colour</h3>
+              <ColorGrid
+                colors={TITLE_COLORS}
+                value={titleColor}
+                onChange={(c) => onUpdate({ coverTitleColor: c })}
+              />
             </section>
 
           </div>
@@ -254,15 +283,16 @@ export function CoverEditor({ target, heading, onUpdate, onClose }: CoverEditorP
   );
 }
 
-/* ─── convenience adapters ────────────────────────────────────────────── */
+/* ─── adapters ────────────────────────────────────────────────────────── */
 
-/** Build a CoverTarget from a Note. */
 export function noteToCoverTarget(note: Note): CoverTarget {
   return {
     title: note.title,
     kicker: note.canvas?.length ? 'NOTE + DRAWING' : 'NOTE',
     subline: note.tags.join(', ') || 'Personal',
-    foot: new Date(note.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
+    foot: new Date(note.createdAt).toLocaleDateString(undefined, {
+      year: 'numeric', month: 'short', day: 'numeric',
+    }),
     coverColor: note.coverColor,
     coverStyle: note.coverStyle,
     coverImage: note.coverImage,
@@ -272,7 +302,6 @@ export function noteToCoverTarget(note: Note): CoverTarget {
   };
 }
 
-/** Build a CoverTarget from a DocMeta. */
 export function docToCoverTarget(doc: DocMeta): CoverTarget {
   return {
     title: doc.title,

@@ -20,6 +20,9 @@ import {
   Link2Off,
   List,
   ListOrdered,
+  Maximize2,
+  Minus,
+  Plus,
   Quote,
   Redo2,
   RemoveFormatting,
@@ -69,10 +72,20 @@ export function NoteEditor({ value, onChange, font, pageStyle, readOnly = false,
   const lastHtml = useRef(initialHtml);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<Editor | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(100);
   const onChangeRef = useRef(onChange);
   const onToastRef = useRef(onToast);
   onChangeRef.current = onChange;
   onToastRef.current = onToast;
+
+  const ZOOM_STEP = 10;
+  const ZOOM_MIN = 60;
+  const ZOOM_MAX = 200;
+
+  const zoomIn  = () => setZoom((z) => Math.min(ZOOM_MAX, z + ZOOM_STEP));
+  const zoomOut = () => setZoom((z) => Math.max(ZOOM_MIN, z - ZOOM_STEP));
+  const zoomReset = () => setZoom(100);
 
   const insertImageFiles = async (files: File[], at?: number) => {
     const images = files.filter((f) => f.type.startsWith('image/'));
@@ -268,12 +281,32 @@ export function NoteEditor({ value, onChange, font, pageStyle, readOnly = false,
               <Btn onClick={() => chain().unsetAllMarks().clearNodes().run()} title="Clear formatting"><RemoveFormatting size={14} /></Btn>
             </>
           )}
+          {!compact && (
+            <>
+              <Sep />
+              <div className="zoom-strip" role="group" aria-label="Zoom">
+                <Btn onClick={zoomOut} disabled={zoom <= ZOOM_MIN} title="Zoom out"><Minus size={13} /></Btn>
+                <button
+                  type="button"
+                  className="zoom-label"
+                  onClick={zoomReset}
+                  title="Reset zoom to 100%"
+                  aria-label="Reset zoom"
+                >
+                  {zoom}%
+                </button>
+                <Btn onClick={zoomIn} disabled={zoom >= ZOOM_MAX} title="Zoom in"><Plus size={13} /></Btn>
+                <Btn onClick={zoomReset} disabled={zoom === 100} title="Fit (reset zoom)"><Maximize2 size={13} /></Btn>
+              </div>
+            </>
+          )}
         </div>
       )}
-      <div className="note-editor-scroll">
+      <div className="note-editor-scroll" ref={scrollRef}>
         <EditorContent
           editor={editor}
           className={`note-editor note-paper-${pageStyle ?? 'lined'} note-font-${font ?? 'default'} ${compact ? 'compact' : ''}`}
+          style={zoom !== 100 ? { zoom: zoom / 100 } : undefined}
         />
       </div>
     </div>
