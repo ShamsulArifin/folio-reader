@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-/** Close a popover when the user clicks or taps outside of it. */
-function useOutsideClick(ref: React.RefObject<HTMLElement | null>, onOutside: () => void, active: boolean) {
+/** Close a popover when the user clicks outside the element with [data-menu-anchor].
+ *  Capture phase runs before React's stopPropagation. */
+function useMenuOutsideClick(menuId: string | null, onClose: () => void) {
   useEffect(() => {
-    if (!active) return;
+    if (!menuId) return;
     const handler = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onOutside();
+      const anchor = document.querySelector(`[data-menu-anchor="${menuId}"]`);
+      if (anchor && !anchor.contains(e.target as Node)) onClose();
     };
-    document.addEventListener('pointerdown', handler);
-    return () => document.removeEventListener('pointerdown', handler);
-  }, [active, ref, onOutside]);
+    document.addEventListener('pointerdown', handler, true);
+    return () => document.removeEventListener('pointerdown', handler, true);
+  }, [menuId, onClose]);
 }
 import {
   Archive,
@@ -89,7 +91,7 @@ export function Library({
   const dragDepth = useRef(0);
 
   const closeMenu = useCallback(() => setMenuFor(null), []);
-  useOutsideClick(libraryRef, closeMenu, menuFor !== null);
+  useMenuOutsideClick(menuFor, closeMenu);
 
   /* Cover images are stored as blobs behind token URLs; swap live object URLs
      into the rendered <img> elements whenever the shelf repaints. */
@@ -321,7 +323,7 @@ export function Library({
                 <div className="doc-info">
                   <div className="doc-title-row">
                     <h4 title={doc.title}>{doc.title}</h4>
-                    <div className="anchor-wrap">
+                    <div className="anchor-wrap" data-menu-anchor={doc.id}>
                       <button
                         className={`icon-btn tiny ${menuFor === doc.id ? 'active' : ''}`}
                         onClick={(e) => {

@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-/** Close a popover when the user clicks or taps outside of it.
- *  Pass the ref of the element that contains the trigger + popover,
- *  and a callback to run when an outside click is detected. */
-function useOutsideClick(ref: React.RefObject<HTMLElement | null>, onOutside: () => void, active: boolean) {
+/** Close a popover when the user clicks outside the element with [data-menu-anchor].
+ *  Capture phase runs before React's stopPropagation. */
+function useMenuOutsideClick(menuId: string | null, onClose: () => void) {
   useEffect(() => {
-    if (!active) return;
+    if (!menuId) return;
     const handler = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onOutside();
+      const anchor = document.querySelector(`[data-menu-anchor="${menuId}"]`);
+      if (anchor && !anchor.contains(e.target as Node)) onClose();
     };
-    document.addEventListener('pointerdown', handler);
-    return () => document.removeEventListener('pointerdown', handler);
-  }, [active, ref, onOutside]);
+    document.addEventListener('pointerdown', handler, true);
+    return () => document.removeEventListener('pointerdown', handler, true);
+  }, [menuId, onClose]);
 }
 import {
   ArrowLeft,
@@ -107,7 +107,7 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
   const [coverEditorFor, setCoverEditorFor] = useState<string | null>(null);
   const shelfRef = useRef<HTMLDivElement>(null);
   const closeMenu = useCallback(() => setMenuFor(null), []);
-  useOutsideClick(shelfRef, closeMenu, menuFor !== null);
+  useMenuOutsideClick(menuFor, closeMenu);
 
   useEffect(() => setPreview(false), [selectedId, mode]);
 
@@ -257,7 +257,7 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
                 <div className="doc-info">
                   <div className="doc-title-row">
                     <h4 title={note.title}>{note.title || 'Untitled note'}</h4>
-                    <div className="anchor-wrap">
+                    <div className="anchor-wrap" data-menu-anchor={note.id}>
                       <button
                         className={`icon-btn tiny ${menuFor === note.id ? 'active' : ''}`}
                         onClick={(e) => { e.stopPropagation(); setMenuFor(menuFor === note.id ? null : note.id); }}
