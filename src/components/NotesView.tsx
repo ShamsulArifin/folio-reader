@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -6,6 +6,10 @@ import {
   Eye,
   FileDown,
   FilePlus2,
+  Grid2X2,
+  List,
+  MoreHorizontal,
+  Palette,
   Pencil,
   PenTool,
   Pin,
@@ -17,12 +21,18 @@ import {
 import type { DocMeta, Note } from '../types';
 import { formatDate, uid } from '../lib/storage';
 import { noteExcerpt } from '../lib/text';
-import { deleteNoteImages } from '../lib/noteImages';
+import { deleteNoteImages, resolveNoteImages } from '../lib/noteImages';
 import { exportNotesToPdf } from '../lib/noteExport';
 import { NoteFontPicker } from './NoteFontPicker';
 import { NotePageStylePicker } from './NotePageStylePicker';
 import { NoteEditor } from './NoteEditor';
 import { NoteCanvas } from './NoteCanvas';
+import { NoteCoverEditor } from './NoteCoverEditor';
+
+type NoteLayout = 'grid' | 'list';
+type NoteSort = 'updated' | 'created' | 'title';
+
+const DEFAULT_COVER_COLOR = '#3f4b44';
 
 interface Props {
   notes: Note[];
@@ -33,13 +43,54 @@ interface Props {
   initialSelectedId?: string;
 }
 
+function NoteCover({ note }: { note: Note }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const color = note.coverColor ?? DEFAULT_COVER_COLOR;
+  const style = note.coverStyle ?? 'classic';
+
+  useEffect(() => {
+    if (ref.current) resolveNoteImages(ref.current);
+  }, [note.coverImage]);
+
+  return (
+    <div
+      ref={ref}
+      className={`note-cover cover-style-${style}${note.coverImage ? ' has-image' : ''}`}
+      style={{ '--accent': color } as React.CSSProperties}
+    >
+      {note.coverImage && (
+        <img className="cover-img" src={note.coverImage} alt="" aria-hidden="true" />
+      )}
+      <div className="cover-grain" />
+      <span className="cover-rule" />
+      {note.pinned && <span className="cover-pin" title="Pinned"><Pin size={12} fill="currentColor" /></span>}
+      <div className="cover-text">
+        <span className="cover-kicker">{note.canvas?.length ? 'NOTE + DRAWING' : 'NOTE'}</span>
+        <h3 style={{
+          fontFamily: note.coverTitleFont ?? 'Georgia, serif',
+          fontSize: note.coverTitleSize ?? undefined,
+          color: note.coverTitleColor ?? '#f7f5ef',
+        }}>
+          {note.title || 'Untitled note'}
+        </h3>
+        <p>{note.tags.join(', ') || formatDate(note.updatedAt)}</p>
+      </div>
+      <span className="cover-foot">{formatDate(note.createdAt)}</span>
+    </div>
+  );
+}
+
 export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSelectedId }: Props) {
-  const [selectedId, setSelectedId] = useState<string | null>(() => notes[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'pinned'>('all');
+  const [layout, setLayout] = useState<NoteLayout>('grid');
+  const [sort, setSort] = useState<NoteSort>('updated');
   const [preview, setPreview] = useState(false);
   const [mode, setMode] = useState<'write' | 'draw'>('write');
   const [mobileNoteOpen, setMobileNoteOpen] = useState(false);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [coverEditorFor, setCoverEditorFor] = useState<string | null>(null);
 
   useEffect(() => setPreview(false), [selectedId, mode]);
 
@@ -56,10 +107,15 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
     return notes
       .filter((n) => (filter === 'pinned' ? n.pinned : true))
       .filter((n) => !q || `${n.title} ${noteExcerpt(n.content, 400)} ${n.tags.join(' ')}`.toLowerCase().includes(q))
-      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
-  }, [notes, filter, query]);
+      .sort((a, b) => {
+        if (sort === 'title') return a.title.localeCompare(b.title);
+        if (sort === 'created') return b.createdAt - a.createdAt;
+        return Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt;
+      });
+  }, [notes, filter, query, sort]);
 
   const selected = notes.find((n) => n.id === selectedId) ?? null;
+  const coverEditorNote = coverEditorFor ? notes.find((n) => n.id === coverEditorFor) ?? null : null;
 
   const createNote = () => {
     const now = Date.now();
@@ -85,31 +141,30 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
     setNotes((prev) => prev.map((n) => (n.id === selected.id ? { ...n, ...patch, updatedAt: Date.now() } : n)));
   };
 
-  const remove = () => {
-    if (!selected) return;
-    /* Images embedded only in this note are dropped with it. */
-    void deleteNoteImages(selected.content);
-    setNotes((prev) => prev.filter((n) => n.id !== selected.id));
-    setSelectedId(null);
-    setMobileNoteOpen(false);
+  const updateNote = (id: string, patch: Partial<Note>) => {
+    setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, ...patch, updatedAt: Date.now() } : n)));
+  };
+
+  const remove = (id: string) => {
+    const note = notes.find((n) => n.id === id);
+    if (!note) return;
+    void deleteNoteImages(note.content);
+    setNotes((prev) => prev.filter((n) => n.id !== id));
+    if (selectedId === id) { setSelectedId(null); setMobileNoteOpen(false); }
+    setMenuFor(null);
     onToast('Note deleted');
   };
 
-  /* Export the open note, or every note when none is selected. The browser's
-     print dialog produces the PDF file (destination "Save as PDF"). */
-  const exportPdf = async () => {
-    const list = selected ? [selected] : notes;
-    if (!list.length) {
-      onToast('No notes to export yet');
-      return;
-    }
-    onToast(`Preparing ${list.length === 1 ? 'note' : `${list.length} notes`} for PDF…`);
+  const exportPdf = async (list?: Note[]) => {
+    const toExport = list ?? (selected ? [selected] : notes);
+    if (!toExport.length) { onToast('No notes to export yet'); return; }
+    onToast(`Preparing ${toExport.length === 1 ? 'note' : `${toExport.length} notes`} for PDF…`);
     try {
-      await exportNotesToPdf(list);
-      onToast('Print dialog opened — choose “Save as PDF”');
+      await exportNotesToPdf(toExport);
+      onToast('Print dialog opened — choose "Save as PDF"');
     } catch (e) {
       console.error(e);
-      onToast('Could not export this note as PDF');
+      onToast('Could not export as PDF');
     }
   };
 
@@ -133,6 +188,7 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
       </header>
 
       <div className={`notes-workspace ${mobileNoteOpen ? 'mobile-note-open' : ''}`}>
+        {/* LEFT PANE — note shelf */}
         <aside className="notes-list-pane">
           <div className="notes-list-tools">
             <div className="search-field compact">
@@ -143,38 +199,97 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
               <button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>All</button>
               <button className={filter === 'pinned' ? 'active' : ''} onClick={() => setFilter('pinned')}>Pinned</button>
             </div>
-          </div>
-          <div className="notes-list">
-            {filtered.length === 0 && (
-              <div className="notes-empty">
-                <StickyNote size={28} strokeWidth={1.3} />
-                <p>No notes yet.</p>
-                <button className="btn subtle" onClick={createNote}>Write one</button>
-              </div>
-            )}
-            {filtered.map((note) => (
-              <button
-                key={note.id}
-                className={`note-list-item ${selectedId === note.id ? 'active' : ''}`}
-                onClick={() => { setSelectedId(note.id); setPreview(false); setMobileNoteOpen(true); }}
+            <div className="notes-shelf-controls">
+              <select
+                className="notes-sort-select"
+                value={sort}
+                onChange={(e) => setSort(e.target.value as NoteSort)}
+                aria-label="Sort notes"
               >
-                <div className="note-list-top">
-                  <strong>{note.title || 'Untitled note'}</strong>
-                  <span className="note-list-icons">
-                    {note.canvas?.length ? <PenTool size={12} /> : null}
-                    {note.pinned && <Pin size={12} fill="currentColor" />}
-                  </span>
-                </div>
-                <p>{noteExcerpt(note.content) || 'Empty note'}</p>
-                <span className="note-list-date">
-                  <Clock3 size={11} /> {formatDate(note.updatedAt)}
-                  {note.page ? ` · p.${note.page}` : ''}
-                </span>
-              </button>
-            ))}
+                <option value="updated">Last edited</option>
+                <option value="created">Date created</option>
+                <option value="title">Title A–Z</option>
+              </select>
+              <div className="layout-toggle">
+                <button
+                  className={layout === 'grid' ? 'active' : ''}
+                  onClick={() => setLayout('grid')}
+                  aria-label="Grid view"
+                  title="Grid view"
+                >
+                  <Grid2X2 size={14} />
+                </button>
+                <button
+                  className={layout === 'list' ? 'active' : ''}
+                  onClick={() => setLayout('list')}
+                  aria-label="List view"
+                  title="List view"
+                >
+                  <List size={14} />
+                </button>
+              </div>
+            </div>
           </div>
+
+          {filtered.length === 0 ? (
+            <div className="notes-empty">
+              <StickyNote size={28} strokeWidth={1.3} />
+              <p>No notes yet.</p>
+              <button className="btn subtle" onClick={createNote}>Write one</button>
+            </div>
+          ) : (
+            <div className={`notes-collection ${layout}`}>
+              {filtered.map((note) => (
+                <article
+                  key={note.id}
+                  className={`note-card ${selectedId === note.id ? 'active' : ''}`}
+                  onClick={() => { setSelectedId(note.id); setPreview(false); setMobileNoteOpen(true); setMenuFor(null); }}
+                  tabIndex={0}
+                  onKeyDown={(e) => e.key === 'Enter' && setSelectedId(note.id)}
+                >
+                  <NoteCover note={note} />
+                  <div className="note-card-info">
+                    <div className="note-card-title-row">
+                      <h4 title={note.title}>{note.title || 'Untitled note'}</h4>
+                      <div className="anchor-wrap">
+                        <button
+                          className={`icon-btn tiny ${menuFor === note.id ? 'active' : ''}`}
+                          onClick={(e) => { e.stopPropagation(); setMenuFor(menuFor === note.id ? null : note.id); }}
+                          aria-label="Note options"
+                        >
+                          <MoreHorizontal size={15} />
+                        </button>
+                        {menuFor === note.id && (
+                          <div className="popover card-menu" onPointerDown={(e) => e.stopPropagation()}>
+                            <button onClick={(e) => { e.stopPropagation(); setMenuFor(null); setCoverEditorFor(note.id); }}>
+                              <Palette size={14} /> Customise cover
+                            </button>
+                            <button onClick={(e) => { e.stopPropagation(); updateNote(note.id, { pinned: !note.pinned }); setMenuFor(null); }}>
+                              <Pin size={14} /> {note.pinned ? 'Unpin' : 'Pin to top'}
+                            </button>
+                            <button onClick={(e) => { e.stopPropagation(); void exportPdf([note]); setMenuFor(null); }}>
+                              <FileDown size={14} /> Export as PDF
+                            </button>
+                            <button className="danger" onClick={(e) => { e.stopPropagation(); remove(note.id); }}>
+                              <Trash2 size={14} /> Delete
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <p className="note-card-excerpt">{noteExcerpt(note.content) || 'Empty note'}</p>
+                    <span className="note-card-date">
+                      <Clock3 size={10} /> {formatDate(note.updatedAt)}
+                      {note.page ? ` · p.${note.page}` : ''}
+                    </span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
         </aside>
 
+        {/* RIGHT PANE — editor */}
         <section className="note-editor-pane">
           {!selected ? (
             <div className="editor-empty">
@@ -224,6 +339,13 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
                       compact
                     />
                   )}
+                  <button
+                    className="icon-btn"
+                    onClick={() => setCoverEditorFor(selected.id)}
+                    title="Customise note cover"
+                  >
+                    <Palette size={16} />
+                  </button>
                   {mode === 'write' && (
                     <button
                       className={`icon-btn ${preview ? 'active' : ''}`}
@@ -240,7 +362,7 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
                   >
                     <Pin size={16} fill={selected.pinned ? 'currentColor' : 'none'} />
                   </button>
-                  <button className="icon-btn danger" onClick={remove} title="Delete note">
+                  <button className="icon-btn danger" onClick={() => remove(selected.id)} title="Delete note">
                     <Trash2 size={16} />
                   </button>
                   <button className="icon-btn" onClick={() => { setSelectedId(null); setMobileNoteOpen(false); }} title="Close note">
@@ -291,6 +413,14 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
           )}
         </section>
       </div>
+
+      {coverEditorNote && (
+        <NoteCoverEditor
+          note={coverEditorNote}
+          onUpdate={(patch) => updateNote(coverEditorNote.id, patch)}
+          onClose={() => setCoverEditorFor(null)}
+        />
+      )}
     </div>
   );
 }

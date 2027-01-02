@@ -125,8 +125,41 @@ function sheetHtml(note: Note, urls: Map<string, string>): string {
   const drawing = note.canvas?.length
     ? `<div class="drawing">${renderCanvasSvg(note.canvas, CANVAS_LIGHT_PALETTE)}<p class="drawing-label">Drawing layer</p></div>`
     : '';
+
+  /* Cover page */
+  const coverColor = note.coverColor ?? '#3f4b44';
+  const coverStyle = note.coverStyle ?? 'classic';
+  const titleFont = note.coverTitleFont ?? 'Georgia, serif';
+  const titleColor = note.coverTitleColor ?? '#f7f5ef';
+  const titleSize = note.coverTitleSize ?? 28;
+  const coverPatternStyle = (() => {
+    if (coverStyle === 'stripes') return 'background-image:repeating-linear-gradient(135deg,rgba(255,255,255,0.08) 0 10px,transparent 10px 20px)';
+    if (coverStyle === 'dots') return 'background-image:radial-gradient(rgba(255,255,255,0.18) 1px,transparent 1.4px);background-size:12px 12px';
+    if (coverStyle === 'grid') return 'background-image:repeating-linear-gradient(to right,rgba(255,255,255,0.12) 0 1px,transparent 1px 14px),repeating-linear-gradient(to bottom,rgba(255,255,255,0.12) 0 1px,transparent 1px 14px)';
+    return '';
+  })();
+  const frameStyle = coverStyle === 'frame'
+    ? '<div style="position:absolute;inset:16px;border:1px solid rgba(255,255,255,0.42);border-radius:4px;pointer-events:none"></div>'
+    : '';
+  const coverImageHtml = note.coverImage && urls.has(note.coverImage)
+    ? `<img src="${urls.get(note.coverImage)}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;">`
+    : '';
+  const coverScrim = note.coverImage ? '<div style="position:absolute;inset:0;background:linear-gradient(to bottom,rgba(0,0,0,0.12) 40%,rgba(0,0,0,0.55))"></div>' : '';
+
+  const coverPage = `
+    <div class="cover-page" style="background:${coverColor};${coverPatternStyle}">
+      ${coverImageHtml}${coverScrim}${frameStyle}
+      <div class="cover-page-inner">
+        <div style="font-size:9pt;letter-spacing:0.16em;opacity:0.7;font-weight:700;text-transform:uppercase;color:#f7f5ef">NOTE</div>
+        <h1 style="font-family:${titleFont};font-size:${titleSize}pt;color:${titleColor};margin:16pt 0 10pt;line-height:1.15">${escapeHtml(note.title || 'Untitled note')}</h1>
+        <p style="font-size:9pt;opacity:0.72;color:#f7f5ef">${escapeHtml(note.tags.join(', ') || '')}</p>
+      </div>
+      <div class="cover-page-foot" style="color:#f7f5ef">${escapeHtml(formatDate(note.createdAt))}</div>
+    </div>`;
+
   return `
     <section class="sheet">
+      ${coverPage}
       <header class="sheet-head">
         <h1>${escapeHtml(note.title || 'Untitled note')}</h1>
         <p class="meta">${escapeHtml(meta)}</p>
@@ -208,6 +241,15 @@ ${fontVars}
 .drawing { page-break-before: always; break-before: page; margin-top: 8pt; }
 .drawing svg { width: 100%; height: auto; border: 1pt solid var(--border); border-radius: 6pt; background: var(--paper); }
 .drawing-label { font-size: 9pt; color: var(--muted); margin: 3pt 0 0; }
+.cover-page {
+  page-break-after: always; break-after: page;
+  position: relative; width: 100%; height: 100vh;
+  display: flex; flex-direction: column; justify-content: flex-end;
+  padding: 36pt 28pt 24pt; box-sizing: border-box; overflow: hidden;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.cover-page-inner { position: relative; z-index: 1; }
+.cover-page-foot { position: relative; z-index: 1; font-size: 9pt; opacity: 0.6; margin-top: 20pt; letter-spacing: 0.08em; text-transform: uppercase; }
 </style></head>
 <body>${sheets}</body></html>`;
 }

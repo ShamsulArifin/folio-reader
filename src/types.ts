@@ -65,6 +65,13 @@ export interface Note {
   pinned: boolean;
   createdAt: number;
   updatedAt: number;
+  /* Cover customisation */
+  coverColor?: string;
+  coverStyle?: 'classic' | 'stripes' | 'dots' | 'grid' | 'frame';
+  coverImage?: string;
+  coverTitleFont?: string;
+  coverTitleColor?: string;
+  coverTitleSize?: number;
 }
 
 export interface Highlight {
