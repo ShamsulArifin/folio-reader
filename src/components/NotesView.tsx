@@ -1,4 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+/** Close a popover when the user clicks or taps outside of it.
+ *  Pass the ref of the element that contains the trigger + popover,
+ *  and a callback to run when an outside click is detected. */
+function useOutsideClick(ref: React.RefObject<HTMLElement | null>, onOutside: () => void, active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const handler = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onOutside();
+    };
+    document.addEventListener('pointerdown', handler);
+    return () => document.removeEventListener('pointerdown', handler);
+  }, [active, ref, onOutside]);
+}
 import {
   ArrowLeft,
   BookOpen,
@@ -92,6 +106,8 @@ export function NotesView({ notes, setNotes, docs, onOpenDoc, onToast, initialSe
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [coverEditorFor, setCoverEditorFor] = useState<string | null>(null);
   const shelfRef = useRef<HTMLDivElement>(null);
+  const closeMenu = useCallback(() => setMenuFor(null), []);
+  useOutsideClick(shelfRef, closeMenu, menuFor !== null);
 
   useEffect(() => setPreview(false), [selectedId, mode]);
 

@@ -1,4 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+/** Close a popover when the user clicks or taps outside of it. */
+function useOutsideClick(ref: React.RefObject<HTMLElement | null>, onOutside: () => void, active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const handler = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onOutside();
+    };
+    document.addEventListener('pointerdown', handler);
+    return () => document.removeEventListener('pointerdown', handler);
+  }, [active, ref, onOutside]);
+}
 import {
   Archive,
   ArrowUpDown,
@@ -75,6 +87,9 @@ export function Library({
   const fileRef = useRef<HTMLInputElement>(null);
   const libraryRef = useRef<HTMLDivElement>(null);
   const dragDepth = useRef(0);
+
+  const closeMenu = useCallback(() => setMenuFor(null), []);
+  useOutsideClick(libraryRef, closeMenu, menuFor !== null);
 
   /* Cover images are stored as blobs behind token URLs; swap live object URLs
      into the rendered <img> elements whenever the shelf repaints. */
